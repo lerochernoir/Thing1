@@ -5,22 +5,27 @@ Evaluation order per deduction:
   2. UNKNOWN    - code not in {SHORT, PRICE, LATE}                    -> NEEDS_REVIEW
   3. MISSING    - invoice / PO / POD required by the code not found    -> NEEDS_REVIEW
   4. Code rule:
-       SHORT: POD qty_signed >= invoice qty_billed and no exceptions -> INVALID, else VALID
+       SHORT: POD qty_signed >= invoice qty_billed and no exceptions -> INVALID
+              POD short, no exceptions, deduction > shortage x unit price -> PARTIAL
+              otherwise                                                 -> VALID
        PRICE: invoice unit_price <= PO agreed_unit_cost              -> INVALID, else VALID
        LATE:  POD delivered_date <= PO must_arrive_by                -> INVALID, else VALID
 
-Disputable amount = full deduction amount when INVALID, else 0.
+Disputable amount = full deduction when INVALID; the excess over the documented
+shortage value when PARTIAL; else 0.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import Decimal
 
-from dedagent.models import POD, Dataset, Deduction, Invoice, PurchaseOrder
+from dedagent.models import POD, Dataset, Deduction, Invoice, PurchaseOrder, money
 
 INVALID = "INVALID"
 VALID = "VALID"
 NEEDS_REVIEW = "NEEDS_REVIEW"
+PARTIAL = "PARTIAL"
+DISPUTABLE = (INVALID, PARTIAL)  # verdicts that get a dispute packet
 
 KNOWN_CODES = {"SHORT", "PRICE", "LATE"}
 ZERO = Decimal("0.00")
@@ -71,6 +76,17 @@ def evaluate_one(ded: Deduction, inv: Invoice | None, po: PurchaseOrder | None,
                            f"POD signed for {pod.qty_signed} units against {inv.qty_billed} "
                            f"billed with no exceptions noted; shipment received in full.",
                            ded.amount, inv, po, pod, evidence=ev)
+        if not pod.exceptions:
+            short_qty = inv.qty_billed - pod.qty_signed
+            supported = money(short_qty * inv.unit_price)
+            ev.append(("Documented shortage value",
+                       f"{short_qty} x ${inv.unit_price} = ${supported}"))
+            if ded.amount > supported:
+                excess = ded.amount - supported
+                return Verdict(ded, PARTIAL, "SHORT_OVERCLAIM",
+                               f"POD confirms {short_qty} unit(s) short, worth ${supported} at "
+                               f"${inv.unit_price}/unit; deduction of ${ded.amount} exceeds it "
+                               f"by ${excess}.", excess, inv, po, pod, evidence=ev)
         why = (f"POD notes exception: '{pod.exceptions}'" if pod.exceptions
                else f"POD signed {pod.qty_signed} < {inv.qty_billed} billed")
         return Verdict(ded, VALID, "SHORT_SUPPORTED", why + "; shortage supported.",

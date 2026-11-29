@@ -1,4 +1,4 @@
-"""Outputs: verdicts.csv, per-INVALID PDF dispute packets, summary."""
+"""Outputs: verdicts.csv, PDF dispute packets (INVALID + PARTIAL), summary."""
 from __future__ import annotations
 
 import csv
@@ -13,7 +13,7 @@ from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-from dedagent.rules import INVALID, NEEDS_REVIEW, VALID, ZERO, Verdict
+from dedagent.rules import DISPUTABLE, INVALID, NEEDS_REVIEW, PARTIAL, VALID, ZERO, Verdict
 
 VERDICT_FIELDS = ["deduction_id", "customer", "invoice_id", "deduction_code", "amount",
                   "verdict", "disputable_amount", "rule", "reason", "duplicate_of"]
@@ -48,8 +48,8 @@ def summarize(verdicts: list[Verdict]) -> dict:
         "total_deducted": deducted,
         "total_disputable": disputable,
         "recovery_rate": (disputable / deducted * 100).quantize(Decimal("0.1")) if deducted else ZERO,
-        "by_verdict": {k: (len(by_verdict[k]), tot(by_verdict[k]))
-                       for k in (INVALID, VALID, NEEDS_REVIEW)},
+        "by_verdict": {k: (len(by_verdict[k]), tot(by_verdict[k]), tot(by_verdict[k], "disp"))
+                       for k in (INVALID, PARTIAL, VALID, NEEDS_REVIEW)},
         "by_code": {k: (len(vs), tot(vs), tot(vs, "disp")) for k, vs in sorted(by_code.items())},
         "by_customer": {k: (len(vs), tot(vs), tot(vs, "disp"))
                         for k, vs in sorted(by_customer.items(),
@@ -62,9 +62,9 @@ def format_summary(s: dict) -> str:
          f"Deductions evaluated : {s['count']}",
          f"$ deducted           : ${s['total_deducted']:>12,.2f}",
          f"$ disputable         : ${s['total_disputable']:>12,.2f}  ({s['recovery_rate']}%)",
-         "", "By verdict", "-" * 62]
-    for k, (n, amt) in s["by_verdict"].items():
-        L.append(f"  {k:<14} {n:>4}   ${amt:>12,.2f}")
+         "", f"{'By verdict':<16}{'count':>6}{'deducted':>17}{'disputable':>17}", "-" * 62]
+    for k, (n, amt, disp) in s["by_verdict"].items():
+        L.append(f"  {k:<14}{n:>6}   ${amt:>12,.2f}   ${disp:>12,.2f}")
     L += ["", f"{'By code':<16}{'count':>6}{'deducted':>17}{'disputable':>17}", "-" * 62]
     for k, (n, amt, disp) in s["by_code"].items():
         L.append(f"  {k:<14}{n:>6}   ${amt:>12,.2f}   ${disp:>12,.2f}")
@@ -99,7 +99,7 @@ def write_packet(v: Verdict, path: Path, supplier: str) -> None:
                   ss["Normal"]),
         Spacer(1, 10),
         Paragraph("Deduction", ss["Heading2"]),
-        _table([["Deduction ID", d.deduction_id], ["Customer", d.customer],
+        _table([["Deduction ID", d.deduction_id], ["Verdict", v.verdict], ["Customer", d.customer],
                 ["Invoice", d.invoice_id], ["Code", d.code],
                 ["Deduction date", d.deduction_date.isoformat() if d.deduction_date else "-"],
                 ["Retailer memo", d.memo or "-"], ["Amount deducted", f"${d.amount:,.2f}"]],
@@ -126,8 +126,12 @@ def write_packet(v: Verdict, path: Path, supplier: str) -> None:
                          [1.8 * inch, 4.9 * inch])]
     story += [
         Paragraph("Request", ss["Heading2"]),
-        Paragraph(f"Based on the documents above, deduction {d.deduction_id} is not supported. "
-                  f"Please reverse the deduction and remit <b>${v.disputable_amount:,.2f}</b> "
+        Paragraph(f"Based on the documents above, deduction {d.deduction_id} is "
+                  + ("not supported. Please reverse the deduction"
+                     if v.verdict == INVALID else
+                     f"supported only up to ${d.amount - v.disputable_amount:,.2f}. "
+                     f"Please reverse the unsupported portion")
+                  + f" and remit <b>${v.disputable_amount:,.2f}</b> "
                   f"against invoice {d.invoice_id}, or provide documentation supporting the "
                   f"claim within 30 days.", ss["Normal"]),
     ]
@@ -143,7 +147,7 @@ def write_outputs(verdicts: list[Verdict], out_dir: Path, supplier: str) -> dict
     write_verdicts(verdicts, out_dir / "verdicts.csv")
     n = 0
     for v in verdicts:
-        if v.verdict == INVALID:
+        if v.verdict in DISPUTABLE:
             write_packet(v, packets / f"dispute_{v.deduction.deduction_id}.pdf", supplier)
             n += 1
     s = summarize(verdicts)

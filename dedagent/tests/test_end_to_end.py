@@ -23,16 +23,25 @@ def test_demo_outputs_reconcile(tmp_path):
         rows = list(csv.DictReader(fh))
     assert len(rows) == 80
     verdicts = {r["verdict"] for r in rows}
-    assert verdicts == {"INVALID", "VALID", "NEEDS_REVIEW"}
+    assert {"INVALID", "VALID", "NEEDS_REVIEW"} <= verdicts <= {"INVALID", "PARTIAL", "VALID",
+                                                                "NEEDS_REVIEW"}
 
     invalid = [r for r in rows if r["verdict"] == "INVALID"]
+    partial = [r for r in rows if r["verdict"] == "PARTIAL"]
     pdfs = sorted(p.name for p in (out / "packets").glob("*.pdf"))
-    assert pdfs == sorted(f"dispute_{r['deduction_id']}.pdf" for r in invalid)
+    assert pdfs == sorted(f"dispute_{r['deduction_id']}.pdf" for r in invalid + partial)
     assert all((out / "packets" / p).read_bytes().startswith(b"%PDF") for p in pdfs)
 
-    # Disputable $ == sum of INVALID deduction amounts; non-INVALID contribute 0.
+    # INVALID disputes the full amount, PARTIAL a positive part of it, others nothing.
     disputable = sum(Decimal(r["disputable_amount"]) for r in rows)
-    assert disputable == sum(Decimal(r["amount"]) for r in invalid)
+    for r in rows:
+        amt, disp = Decimal(r["amount"]), Decimal(r["disputable_amount"])
+        if r["verdict"] == "INVALID":
+            assert disp == amt
+        elif r["verdict"] == "PARTIAL":
+            assert 0 < disp < amt
+        else:
+            assert disp == 0
     summary = (out / "summary.txt").read_text()
     assert f"{disputable:,.2f}" in summary
     assert any(r["rule"] == "DUPLICATE" for r in rows)

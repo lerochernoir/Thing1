@@ -2,8 +2,8 @@
 
 Rules-based deduction triage for small CPG suppliers. Reads four CSVs
 (`deductions`, `invoices`, `purchase_orders`, `pods`), labels every retailer
-deduction **INVALID / VALID / NEEDS_REVIEW**, writes a PDF dispute packet for
-each INVALID one, and totals $ deducted vs. $ disputable. No AI in v1: every
+deduction **INVALID / PARTIAL / VALID / NEEDS_REVIEW**, writes a PDF dispute
+packet for each INVALID or PARTIAL one, and totals $ deducted vs. $ disputable. No AI in v1: every
 verdict and dollar figure comes from `dedagent/rules.py`.
 
 ```
@@ -22,11 +22,15 @@ python3 -m pytest dedagent/tests -v
 | 1 | Same invoice + code + amount as an earlier deduction | INVALID (`DUPLICATE`) |
 | 2 | Code not SHORT / PRICE / LATE | NEEDS_REVIEW (`UNKNOWN_CODE`) |
 | 3 | Required doc missing (SHORT: invoice+POD; PRICE: invoice+PO; LATE: invoice+PO+POD) | NEEDS_REVIEW (`MISSING_DOCS`) |
-| 4 | SHORT: POD qty signed ≥ qty billed and no exceptions | INVALID, else VALID |
+| 4 | SHORT: POD qty signed ≥ qty billed and no exceptions | INVALID |
+| 4b | SHORT: POD signed short, no exceptions, deduction > shortage qty × invoice unit price | PARTIAL (`SHORT_OVERCLAIM`) |
+| 4c | SHORT: otherwise (claim within documented shortage, or POD exceptions noted) | VALID |
 | 5 | PRICE: invoice unit price ≤ PO agreed cost | INVALID, else VALID |
 | 6 | LATE: delivered on or before must-arrive-by | INVALID, else VALID |
 
-Disputable amount = full deduction amount when INVALID, otherwise $0. The
+Disputable amount = full deduction amount when INVALID; the excess over the
+documented shortage value when PARTIAL; otherwise $0. INVALID and PARTIAL
+deductions each get a dispute packet. The
 first occurrence of a duplicated deduction is judged on its merits; only
 re-takes are flagged.
 

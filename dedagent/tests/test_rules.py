@@ -4,7 +4,7 @@ from decimal import Decimal
 import pytest
 
 from dedagent.models import POD, Dataset, Deduction, Invoice, PurchaseOrder
-from dedagent.rules import INVALID, NEEDS_REVIEW, VALID, evaluate, evaluate_one
+from dedagent.rules import INVALID, NEEDS_REVIEW, PARTIAL, VALID, evaluate, evaluate_one
 
 
 def ded(code="SHORT", amount="100.00", inv="INV-1", did="D1"):
@@ -19,16 +19,19 @@ def pod(qty=100, exc="", delivered=date(2026, 6, 10)):
     return POD("POD-1", "INV-1", delivered, qty, exc, "J. Doe")
 
 
-@pytest.mark.parametrize("qty,exc,expected", [
-    (100, "", INVALID),          # signed in full, clean
-    (101, "", INVALID),          # signed over
-    (95, "", VALID),             # signed short
-    (100, "2 cs crushed", VALID),  # exception noted
+@pytest.mark.parametrize("qty,exc,amount,expected,disputable", [
+    (100, "", "100.00", INVALID, "100.00"),        # signed in full, clean
+    (101, "", "100.00", INVALID, "100.00"),        # signed over
+    (90, "", "100.00", VALID, "0"),                # 10 short x $10 = $100: exactly supported
+    (95, "", "40.00", VALID, "0"),                 # claim under shortage value
+    (95, "", "100.00", PARTIAL, "50.00"),          # 5 short = $50 supported, $50 excess
+    (100, "2 cs crushed", "100.00", VALID, "0"),   # exception noted
+    (95, "2 cs crushed", "100.00", VALID, "0"),    # exception: shortage not quantifiable
 ])
-def test_short(qty, exc, expected):
-    v = evaluate_one(ded("SHORT"), INV, PO, pod(qty, exc))
+def test_short(qty, exc, amount, expected, disputable):
+    v = evaluate_one(ded("SHORT", amount=amount), INV, PO, pod(qty, exc))
     assert v.verdict == expected
-    assert v.disputable_amount == (Decimal("100.00") if expected == INVALID else 0)
+    assert v.disputable_amount == Decimal(disputable)
 
 
 @pytest.mark.parametrize("price,expected", [("10.00", INVALID), ("9.50", INVALID),
@@ -57,10 +60,22 @@ def test_duplicate_flags_second_only():
     # First is a legit (VALID) shortage; the re-take is INVALID as a duplicate.
     ds = Dataset(
         deductions=[ded("SHORT", did="D1"), ded("SHORT", did="D2"),
+                    # D3: same invoice+code, different amount -> judged on merits
                     ded("SHORT", amount="50.00", did="D3")],
         invoices={"INV-1": INV}, pos={"PO-1": PO}, pods={"INV-1": pod(qty=90)})
     v1, v2, v3 = evaluate(ds)
     assert v1.verdict == VALID
     assert (v2.verdict, v2.rule, v2.duplicate_of) == (INVALID, "DUPLICATE", "D1")
     assert v2.disputable_amount == Decimal("100.00")
-    assert v3.verdict == VALID  # different amount -> not a duplicate
+    assert v3.verdict == VALID  # $50 claim within $100 documented shortage
+
+
+def test_partial_packet_and_summary(tmp_path):
+    from dedagent.report import summarize, write_outputs
+    ds = Dataset(deductions=[ded("SHORT", amount="100.00", did="P1")],
+                 invoices={"INV-1": INV}, pos={"PO-1": PO}, pods={"INV-1": pod(qty=95)})
+    verdicts = evaluate(ds)
+    s = write_outputs(verdicts, tmp_path, "Supplier")
+    assert s["packets"] == 1 and (tmp_path / "packets" / "dispute_P1.pdf").exists()
+    assert summarize(verdicts)["by_verdict"][PARTIAL] == (1, Decimal("100.00"), Decimal("50.00"))
+    assert s["total_disputable"] == Decimal("50.00")
