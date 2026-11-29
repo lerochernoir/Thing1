@@ -7,9 +7,10 @@
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
-from dedagent.models import Dataset
+from dedagent.models import Dataset, InputError
 from dedagent.report import format_summary, write_outputs
 from dedagent.rules import evaluate
 from dedagent.synth import generate
@@ -59,5 +60,9 @@ def main(argv: list[str] | None = None) -> int:
     d.set_defaults(func=lambda a: (_generate(a), _run(a)))
 
     args = p.parse_args(argv)
-    args.func(args)
+    try:
+        args.func(args)
+    except InputError as e:
+        print(f"dedagent: error: {e}", file=sys.stderr)
+        return 2
     return 0
