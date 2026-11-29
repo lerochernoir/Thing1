@@ -45,10 +45,12 @@ def _run(args) -> None:
                       contacts=load_json_map(args.contacts, "contacts map"),
                       ledger=outcomes.load_ledger(Path(args.data)), profiles=_profiles(args))
     print(format_summary(s))
+    print(s["priority_text"])
     print(outcomes.format_stats(s["outcomes"]))
     print(f"Wrote {args.out}/verdicts.csv, summary.txt, summary.json, review_queue.csv, "
           f"{s['packets']} dispute packet(s) in {args.out}/packets/ and email draft(s) in "
-          f"{args.out}/emails/; outcome stats in {args.out}/outcome_stats.csv")
+          f"{args.out}/emails/; filing order in {args.out}/priority.csv; outcome stats in "
+          f"{args.out}/outcome_stats.csv")
 
 
 def _record(args) -> None:

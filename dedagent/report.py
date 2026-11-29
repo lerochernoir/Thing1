@@ -90,7 +90,7 @@ def summary_json(s: dict) -> str:
             return [conv(i) for i in x]
         return x
 
-    out = conv({k: v for k, v in s.items() if not k.startswith("by_")})
+    out = conv({k: v for k, v in s.items() if not k.startswith("by_") and k != "priority_text"})
     out["by_verdict"] = {k: dict(count=n, deducted=float(a), disputable=float(dp))
                          for k, (n, a, dp) in s["by_verdict"].items()}
     out["by_code"] = {k: dict(count=n, deducted=float(a), disputable=float(dp))
@@ -276,13 +276,17 @@ def write_outputs(verdicts: list[Verdict], out_dir: Path, supplier: str,
     s = summarize(verdicts)
     st = stats(verdicts, ledger)
     write_stats_csv(st, out_dir / "outcome_stats.csv")
+    from dedagent.priority import format_priority, rank, summarize_priority, write_priority
+    prio = rank(verdicts, ledger, window_of, as_of)
+    write_priority(prio, out_dir / "priority.csv")
     matched = sum(1 for v in verdicts if profiles.get(v.deduction.customer))
     s.update(packets=n, emails=drafts, emails_addressed=addressed, outcomes=st,
              profiles=len(profiles), profile_matched=matched,
              review_queue=write_review_queue(verdicts, out_dir / "review_queue.csv"),
-             dispute_window_days=window, as_of=as_of.isoformat(), past_deadline=overdue)
-    (out_dir / "summary.txt").write_text(format_summary(s) + "\n" + format_stats(st),
-                                         encoding="utf-8")
+             dispute_window_days=window, as_of=as_of.isoformat(), past_deadline=overdue,
+             priority=summarize_priority(prio), priority_text=format_priority(prio))
+    (out_dir / "summary.txt").write_text(format_summary(s) + "\n" + s["priority_text"] + "\n"
+                                         + format_stats(st), encoding="utf-8")
     (out_dir / "summary.json").write_text(summary_json(s), encoding="utf-8")
     return s
 
