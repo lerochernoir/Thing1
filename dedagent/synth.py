@@ -199,6 +199,44 @@ def generate(out_dir: Path, seed: int = 7, n_deductions: int = 80) -> dict[str, 
     _write(out_dir / "invoices.csv", INVOICE_FIELDS, invoices)
     _write(out_dir / "purchase_orders.csv", PO_FIELDS, pos)
     _write(out_dir / "pods.csv", POD_FIELDS, pods)
+    n_outcomes = _simulate_outcomes(out_dir, rng)
     return {"deductions": len(deductions), "invoices": len(orders),
             "invoice_lines": len(invoices), "purchase_order_lines": len(pos),
-            "pod_lines": len(pods)}
+            "pod_lines": len(pods), "outcomes": n_outcomes}
+
+
+# Simulated retailer behaviour for the demo ledger. Clean-evidence disputes win more
+# often; some retailers push back harder. Illustrative numbers, not market data.
+WIN_PROB_BY_RULE = {"DUPLICATE": 0.95, "SHORT_POD_CLEAN": 0.80, "LATE_ON_TIME": 0.65,
+                    "PRICE_AT_OR_BELOW_PO": 0.70, "SHORT_OVERCLAIM": 0.55,
+                    "PRICE_OVERCLAIM": 0.50}
+RETAILER_TOUGHNESS = {"Keystone Wholesale Club": -0.25, "BlueRiver Supermarkets": -0.10,
+                      "Summit Natural Co-op": 0.10}
+
+
+def _simulate_outcomes(out_dir: Path, rng: random.Random) -> int:
+    """Resolve about 55% of disputable deductions with a seeded, rule-driven win chance."""
+    from dedagent.models import Dataset
+    from dedagent.outcomes import LEDGER, Outcome, append
+    from dedagent.rules import evaluate
+    ledger = Path(out_dir) / LEDGER
+    if ledger.exists():
+        ledger.unlink()
+    rows = []
+    for v in evaluate(Dataset.load(out_dir)):
+        if v.disputable_amount <= 0 or rng.random() >= 0.55:
+            continue
+        p_win = WIN_PROB_BY_RULE.get(v.rule, 0.5) + RETAILER_TOUGHNESS.get(v.deduction.customer, 0)
+        roll = rng.random()
+        if roll < p_win:
+            outcome, rec = "won", v.disputable_amount
+        elif roll < p_win + (1 - p_win) / 2:
+            outcome = "partial"
+            rec = money(v.disputable_amount * Decimal(rng.choice(["0.3", "0.5", "0.7"])))
+        else:
+            outcome, rec = "lost", Decimal("0.00")
+        on = v.deduction.deduction_date + timedelta(days=rng.randint(20, 60))
+        rows.append(Outcome(v.deduction.deduction_id, outcome, rec, on, "simulated"))
+    if rows:
+        append(out_dir, rows)
+    return len(rows)

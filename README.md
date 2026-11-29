@@ -25,6 +25,9 @@ Without installing: `pip install -r requirements.txt`, then use
 dedagent demo                      # generate synthetic data, then run
 dedagent generate [options]        # write synthetic input CSVs
 dedagent run [options]             # evaluate deductions and write outputs
+dedagent record ID won|partial|lost [--amount $] [--on DATE] [--note TEXT]
+dedagent record --file RESULTS.csv # bulk-import outcomes
+dedagent stats                     # win rate and recovered $ from recorded outcomes
 ```
 
 | Flag | Commands | Default | Meaning |
@@ -143,8 +146,9 @@ Unmapped codes stay NEEDS_REVIEW. The original code is kept in
 
 | File | Contents |
 |------|----------|
-| `verdicts.csv` | One row per deduction: verdict, rule, reason, disputable amount, duplicate_of, dispute deadline and days left (negative = past) |
-| `emails/dispute_<id>.eml` | One ready-to-send email draft per packet, with the PDF attached (see [Email drafts](#email-drafts)) |
+| `verdicts.csv` | One row per deduction: verdict, rule, reason, disputable amount, duplicate_of, dispute deadline and days left (negative = past), plus the recorded outcome and $ recovered |
+| `outcome_stats.csv` | Win rate and recovered $ per customer × code (see [Dispute outcomes](#dispute-outcomes)) |
+| `emails/dispute_<id>.eml` | One ready-to-send email draft per open dispute (no outcome recorded yet), with the PDF attached (see [Email drafts](#email-drafts)) |
 | `packets/dispute_<id>.pdf` | One per INVALID/PARTIAL deduction: deduction details, amount disputed, deadline, finding, evidence, supporting invoice/PO/POD lines, remittance request |
 | `review_queue.csv` | NEEDS_REVIEW deductions, largest first, with exactly what is needed (e.g. `POD for invoice INV-020317 (SKU BAK-GFB-08)`, `rule for code PROMO`) |
 | `summary.txt` / `summary.json` | Totals by verdict, code and customer; packet count; number past the deadline; review queue size |
@@ -168,6 +172,42 @@ The draft contains:
 
 The text is a fixed template filled from the rule output. No AI is involved.
 
+## Dispute outcomes
+
+Record what each retailer did with a dispute. Over time this builds a win-rate
+history by retailer, code and rule. That history is the data the product's
+value compounds on.
+
+```
+dedagent record DED-90053 partial --amount 40 --note "check 4411"
+dedagent record DED-90014 won             # defaults to the rule's disputable $
+dedagent record DED-90006 lost
+dedagent record --file results.csv        # deduction_id, outcome, [recovered_amount], [recorded_on], [note]
+dedagent stats
+```
+
+- **The ledger** is `<data>/outcomes.csv`, and it is append-only. If a
+  deduction has several rows, the newest one counts. To correct an outcome,
+  record it again; the history is kept.
+- **Checks:**
+  - `partial` needs `--amount` below the disputed amount.
+  - `lost` is always $0.
+  - `won` defaults to the disputable amount. It needs `--amount` if the rules
+    found nothing disputable.
+  - Unknown deduction IDs are rejected.
+  - A bulk import is validated in full before any row is written.
+- **What `run` does with it:**
+  - Adds an outcomes section to `summary.txt` and `summary.json`.
+  - Writes `outcome_stats.csv`.
+  - Fills the `outcome` and `recovered_amount` columns in `verdicts.csv`.
+  - Skips email drafts for disputes that are already resolved.
+  - Counts only open disputes as past deadline.
+- **Win rate** = (won + partial) ÷ resolved. **Recovery rate** = $ recovered ÷
+  $ disputed on resolved disputes.
+- **Demo data:** `generate` writes a simulated ledger. It resolves about 55%
+  of disputes, with win chances driven by rule and retailer. These are
+  illustrative numbers, not market data.
+
 ## Worked example
 
 Synthetic seed-7 data (80 deductions, fictional retailers, 30% multi-SKU
@@ -180,8 +220,8 @@ DEDUCTION SUMMARY
 Deductions evaluated : 80
 $ deducted           : $   15,862.03
 $ disputable         : $    5,853.57  (36.9%)
-Dispute packets      : 41 (33 past the 30-day deadline as of 2026-11-29)
-Email drafts         : 41 in emails/ (0 with a recipient from --contacts)
+Dispute packets      : 41 (15 past the 30-day deadline as of 2026-11-29)
+Email drafts         : 18 in emails/ for open disputes (0 with a recipient)
 Review queue         : 15 deduction(s) in review_queue.csv
 
 By verdict       count         deducted       disputable
@@ -210,6 +250,38 @@ By customer                count       deducted     disputable
   Prairie Fresh Markets       12 $    1,772.60 $      728.36
   BlueRiver Supermarkets      13 $    2,213.46 $      683.53
   Summit Natural Co-op         8 $    1,254.49 $      573.66
+
+DISPUTE OUTCOMES
+==============================================================
+Resolved             : 23  (won 16, partial 4, lost 3)
+Win rate             : 87.0%
+$ disputed (resolved): $    3,330.44
+$ recovered          : $    2,902.29  (87.1%)
+Still open           : 18 dispute(s), $2,523.13
+
+By customer                  n     win      disputed     recovered
+------------------------------------------------------------------
+  Northgate Grocers          5 100.0% $    1,161.17 $    1,080.53
+  Keystone Wholesale Club    5 100.0% $      948.72 $      815.73
+  BlueRiver Supermarkets     4 100.0% $      491.55 $      491.55
+  Harborview Foods           3  66.7% $      263.58 $      234.70
+  Prairie Fresh Markets      4  50.0% $      334.30 $      148.66
+  Summit Natural Co-op       2 100.0% $      131.12 $      131.12
+
+By code                      n     win      disputed     recovered
+------------------------------------------------------------------
+  PRICE                      7 100.0% $    1,591.86 $    1,469.23
+  LATE                       8 100.0% $      742.47 $      742.47
+  SHORT                      8  62.5% $      996.11 $      690.59
+
+By rule                      n     win      disputed     recovered
+------------------------------------------------------------------
+  PRICE_AT_OR_BELOW_PO       5 100.0% $    1,344.06 $    1,302.07
+  SHORT_POD_CLEAN            5  80.0% $      861.29 $      617.79
+  DUPLICATE                  4 100.0% $      413.86 $      413.86
+  LATE_ON_TIME               5 100.0% $      401.41 $      401.41
+  PRICE_OVERCLAIM            2 100.0% $      247.80 $      167.16
+  SHORT_OVERCLAIM            2   0.0% $       62.02 $        0.00
 ```
 
 Sample rows:

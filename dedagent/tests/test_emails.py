@@ -60,14 +60,21 @@ def test_bad_contact_rejected():
 
 def test_cli_writes_one_draft_per_packet(tmp_path):
     contacts = tmp_path / "contacts.json"
-    contacts.write_text(json.dumps({"Northgate Grocers": "ap@northgate.example"}))
+    from dedagent.synth import RETAILERS
+    book = {name: f"ap@{name.split()[0].lower()}.example" for name in RETAILERS}
+    contacts.write_text(json.dumps(book))
     out = tmp_path / "out"
     assert main(["demo", "--data", str(tmp_path / "data"), "--out", str(out),
                  "--sender", "AR <ar@sup.example>", "--contacts", str(contacts)]) == 0
+    from dedagent.outcomes import load_ledger
+    resolved = {f"dispute_{i}" for i in load_ledger(tmp_path / "data")}
     pdfs = {p.stem for p in (out / "packets").glob("*.pdf")}
     emls = {p.stem for p in (out / "emails").glob("*.eml")}
-    assert pdfs == emls and pdfs
+    assert resolved and resolved < pdfs  # demo ships a simulated ledger
+    assert emls == pdfs - resolved  # drafts only for disputes still open
     s = json.loads((out / "summary.json").read_text())
     addressed = [p for p in (out / "emails").glob("*.eml") if read(p)["To"]]
-    assert s["emails"] == len(emls) and s["emails_addressed"] == len(addressed) > 0
-    assert all(read(p)["To"] == "ap@northgate.example" for p in addressed)
+    assert s["emails"] == s["emails_addressed"] == len(emls) == len(addressed) > 0
+    for p in addressed:
+        m = read(p)
+        assert m["To"] == book[m.get_body(("plain",)).get_content().split(" team,")[0][6:]]

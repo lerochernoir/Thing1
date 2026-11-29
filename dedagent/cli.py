@@ -5,6 +5,9 @@
                     [--codes JSON] [--dispute-window DAYS] [--as-of DATE]
                     [--sender "NAME <EMAIL>"] [--contacts JSON]
   dedagent demo     generate + run in one step
+  dedagent record   DEDUCTION_ID won|partial|lost [--amount $] [--on DATE] [--note TEXT]
+  dedagent record   --file RESULTS.csv
+  dedagent stats    win rate and recovered $ from the outcome ledger
 """
 from __future__ import annotations
 
@@ -12,7 +15,8 @@ import argparse
 import sys
 from pathlib import Path
 
-from dedagent.models import Dataset, InputError, load_json_map, parse_date
+from dedagent import outcomes
+from dedagent.models import Dataset, InputError, load_json_map, parse_amount, parse_date
 from dedagent.report import format_summary, write_outputs
 from dedagent.rules import evaluate
 from dedagent.synth import generate
@@ -24,16 +28,48 @@ def _generate(args) -> None:
           + ", ".join(f"{k}={v}" for k, v in counts.items()))
 
 
-def _run(args) -> None:
+def _verdicts(args):
     ds = Dataset.load(Path(args.data), load_json_map(args.columns, "column map"))
-    verdicts = evaluate(ds, load_json_map(args.codes, "code map"))
+    return evaluate(ds, load_json_map(args.codes, "code map"))
+
+
+def _run(args) -> None:
+    verdicts = _verdicts(args)
     s = write_outputs(verdicts, Path(args.out), args.supplier, args.dispute_window, args.as_of,
                       sender=args.sender or "",
-                      contacts=load_json_map(args.contacts, "contacts map"))
+                      contacts=load_json_map(args.contacts, "contacts map"),
+                      ledger=outcomes.load_ledger(Path(args.data)))
     print(format_summary(s))
+    print(outcomes.format_stats(s["outcomes"]))
     print(f"Wrote {args.out}/verdicts.csv, summary.txt, summary.json, review_queue.csv, "
           f"{s['packets']} dispute packet(s) in {args.out}/packets/ and email draft(s) in "
-          f"{args.out}/emails/")
+          f"{args.out}/emails/; outcome stats in {args.out}/outcome_stats.csv")
+
+
+def _record(args) -> None:
+    verdicts = _verdicts(args)
+    if args.file:
+        if args.deduction_id or args.outcome:
+            raise InputError("use either --file or DEDUCTION_ID OUTCOME, not both")
+        rows = outcomes.import_file(Path(args.data), verdicts, Path(args.file))
+        print(f"Recorded {len(rows)} outcome(s) from {args.file} into "
+              f"{Path(args.data) / outcomes.LEDGER}")
+        return
+    if not (args.deduction_id and args.outcome):
+        raise InputError("give DEDUCTION_ID and OUTCOME (won, partial, lost), or --file")
+    try:
+        amount = parse_amount(args.amount) if args.amount else None
+    except Exception:
+        raise InputError(f"--amount: expected a dollar amount, got '{args.amount}'") from None
+    o = outcomes.record(Path(args.data), verdicts, args.deduction_id, args.outcome, amount,
+                        args.on, args.note or "")
+    print(f"Recorded {o.deduction_id}: {o.outcome}, ${o.recovered:,.2f} recovered "
+          f"(ledger: {Path(args.data) / outcomes.LEDGER})")
+
+
+def _stats(args) -> None:
+    print(outcomes.format_stats(outcomes.stats(_verdicts(args),
+                                               outcomes.load_ledger(Path(args.data)))), end="")
 
 
 def _date_arg(value: str):
@@ -69,8 +105,7 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--out", default="out", help="output directory (default: out)")
         sp.add_argument("--supplier", default="Your Company, Inc.",
                         help="supplier name printed on dispute packets")
-        sp.add_argument("--columns", metavar="JSON",
-                        help='column map file: {"invoices": {"Inv #": "invoice_id"}, ...}')
+        add_input(sp)
         sp.add_argument("--dispute-window", type=_window_arg, default=30, metavar="DAYS",
                         help="days from deduction date to dispute deadline (default: 30)")
         sp.add_argument("--as-of", metavar="DATE", type=_date_arg,
@@ -79,6 +114,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="From address and signature for email drafts")
         sp.add_argument("--contacts", metavar="JSON",
                         help='customer -> deductions email: {"Northgate Grocers": "ap@..."}')
+
+    def add_input(sp):
+        sp.add_argument("--columns", metavar="JSON",
+                        help='column map file: {"invoices": {"Inv #": "invoice_id"}, ...}')
         sp.add_argument("--codes", metavar="JSON",
                         help='retailer code map file: {"S01": "SHORT", "PRC": "PRICE", ...}')
 
@@ -93,6 +132,22 @@ def main(argv: list[str] | None = None) -> int:
     d = sub.add_parser("demo", help="generate synthetic data, then run")
     add_data(d); add_gen(d); add_run(d)
     d.set_defaults(func=lambda a: (_generate(a), _run(a)))
+
+    rec = sub.add_parser("record", help="record a dispute outcome in <data>/outcomes.csv")
+    rec.add_argument("deduction_id", nargs="?")
+    rec.add_argument("outcome", nargs="?", choices=outcomes.OUTCOMES)
+    rec.add_argument("--amount", help="$ recovered (required for partial; won defaults to the "
+                                      "disputable amount)")
+    rec.add_argument("--on", type=_date_arg, metavar="DATE", help="date resolved (default today)")
+    rec.add_argument("--note")
+    rec.add_argument("--file", metavar="CSV", help="bulk import: deduction_id, outcome, "
+                                                   "[recovered_amount], [recorded_on], [note]")
+    add_data(rec); add_input(rec)
+    rec.set_defaults(func=_record)
+
+    st = sub.add_parser("stats", help="win rate and recovered $ from recorded outcomes")
+    add_data(st); add_input(st)
+    st.set_defaults(func=_stats)
 
     args = p.parse_args(argv)
     try:
