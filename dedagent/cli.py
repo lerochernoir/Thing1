@@ -1,0 +1,63 @@
+"""dedagent command line.
+
+  dedagent generate [--data DIR] [--seed 7] [-n 80]
+  dedagent run      [--data DIR] [--out DIR] [--supplier NAME]
+  dedagent demo     generate + run in one step
+"""
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from dedagent.models import Dataset
+from dedagent.report import format_summary, write_outputs
+from dedagent.rules import evaluate
+from dedagent.synth import generate
+
+
+def _generate(args) -> None:
+    counts = generate(Path(args.data), seed=args.seed, n_deductions=args.n)
+    print(f"Wrote synthetic data to {args.data}: "
+          + ", ".join(f"{k}={v}" for k, v in counts.items()))
+
+
+def _run(args) -> None:
+    verdicts = evaluate(Dataset.load(Path(args.data)))
+    s = write_outputs(verdicts, Path(args.out), args.supplier)
+    print(format_summary(s))
+    print(f"Wrote {args.out}/verdicts.csv, {args.out}/summary.txt, "
+          f"{s['packets']} dispute packet(s) in {args.out}/packets/")
+
+
+def main(argv: list[str] | None = None) -> int:
+    p = argparse.ArgumentParser(prog="dedagent",
+                                description="Rules-based retailer deduction triage.")
+    sub = p.add_subparsers(dest="cmd", required=True)
+
+    def add_data(sp):
+        sp.add_argument("--data", default="data", help="input CSV directory (default: data)")
+
+    def add_gen(sp):
+        sp.add_argument("--seed", type=int, default=7)
+        sp.add_argument("-n", type=int, default=80, help="number of deductions")
+
+    def add_run(sp):
+        sp.add_argument("--out", default="out", help="output directory (default: out)")
+        sp.add_argument("--supplier", default="Your Company, Inc.",
+                        help="supplier name printed on dispute packets")
+
+    g = sub.add_parser("generate", help="write synthetic input CSVs")
+    add_data(g); add_gen(g)
+    g.set_defaults(func=_generate)
+
+    r = sub.add_parser("run", help="evaluate deductions and write outputs")
+    add_data(r); add_run(r)
+    r.set_defaults(func=_run)
+
+    d = sub.add_parser("demo", help="generate synthetic data, then run")
+    add_data(d); add_gen(d); add_run(d)
+    d.set_defaults(func=lambda a: (_generate(a), _run(a)))
+
+    args = p.parse_args(argv)
+    args.func(args)
+    return 0
