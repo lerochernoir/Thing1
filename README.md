@@ -37,6 +37,8 @@ dedagent run [options]             # evaluate deductions and write outputs
 | `--columns JSON` | run, demo | none | Column map file (see [Real-world files](#real-world-files)) |
 | `--codes JSON` | run, demo | none | Retailer code map file (see [Retailer codes](#retailer-codes)) |
 | `--dispute-window DAYS` | run, demo | `30` | Days from deduction date to the dispute deadline |
+| `--sender "NAME <EMAIL>"` | run, demo | none | From address and signature on email drafts |
+| `--contacts JSON` | run, demo | none | Customer → deductions email map, used as the draft's To (see [Email drafts](#email-drafts)) |
 | `--as-of DATE` | run, demo | today | Date that days-to-deadline is counted from |
 
 Exit codes: `0` on success; `2` for bad input. Bad input prints a one-line
@@ -142,11 +144,29 @@ Unmapped codes stay NEEDS_REVIEW. The original code is kept in
 | File | Contents |
 |------|----------|
 | `verdicts.csv` | One row per deduction: verdict, rule, reason, disputable amount, duplicate_of, dispute deadline and days left (negative = past) |
+| `emails/dispute_<id>.eml` | One ready-to-send email draft per packet, with the PDF attached (see [Email drafts](#email-drafts)) |
 | `packets/dispute_<id>.pdf` | One per INVALID/PARTIAL deduction: deduction details, amount disputed, deadline, finding, evidence, supporting invoice/PO/POD lines, remittance request |
 | `review_queue.csv` | NEEDS_REVIEW deductions, largest first, with exactly what is needed (e.g. `POD for invoice INV-020317 (SKU BAK-GFB-08)`, `rule for code PROMO`) |
 | `summary.txt` / `summary.json` | Totals by verdict, code and customer; packet count; number past the deadline; review queue size |
 
 Dispute deadline = deduction date + `--dispute-window` days.
+
+### Email drafts
+
+Each INVALID or PARTIAL deduction gets a `.eml` draft. It opens as an
+editable draft in Outlook, Apple Mail and Thunderbird; review it, then send.
+The draft contains:
+
+- **Subject:** `Dispute: deduction <id> / invoice <inv> - $<amount>` (`Partial dispute: ...` for PARTIAL)
+- **Body:** the deduction, the rule's finding, the evidence lines, and the request: reverse in full, or accept the documented part and reverse the rest. It also notes the deadline when it hasn't passed.
+- **Attachment:** the matching PDF packet.
+- **To:** taken from `--contacts`; customer names match regardless of case and spacing. Without a match, To is left blank.
+
+```json
+{"Northgate Grocers": "deductions@northgate.example", "Harborview Foods": "ap@harborview.example"}
+```
+
+The text is a fixed template filled from the rule output. No AI is involved.
 
 ## Worked example
 
@@ -161,6 +181,7 @@ Deductions evaluated : 80
 $ deducted           : $   15,862.03
 $ disputable         : $    5,853.57  (36.9%)
 Dispute packets      : 41 (33 past the 30-day deadline as of 2026-11-29)
+Email drafts         : 41 in emails/ (0 with a recipient from --contacts)
 Review queue         : 15 deduction(s) in review_queue.csv
 
 By verdict       count         deducted       disputable

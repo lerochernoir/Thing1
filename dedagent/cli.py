@@ -3,6 +3,7 @@
   dedagent generate [--data DIR] [--seed 7] [-n 80]
   dedagent run      [--data DIR] [--out DIR] [--supplier NAME] [--columns JSON]
                     [--codes JSON] [--dispute-window DAYS] [--as-of DATE]
+                    [--sender "NAME <EMAIL>"] [--contacts JSON]
   dedagent demo     generate + run in one step
 """
 from __future__ import annotations
@@ -26,10 +27,13 @@ def _generate(args) -> None:
 def _run(args) -> None:
     ds = Dataset.load(Path(args.data), load_json_map(args.columns, "column map"))
     verdicts = evaluate(ds, load_json_map(args.codes, "code map"))
-    s = write_outputs(verdicts, Path(args.out), args.supplier, args.dispute_window, args.as_of)
+    s = write_outputs(verdicts, Path(args.out), args.supplier, args.dispute_window, args.as_of,
+                      sender=args.sender or "",
+                      contacts=load_json_map(args.contacts, "contacts map"))
     print(format_summary(s))
     print(f"Wrote {args.out}/verdicts.csv, summary.txt, summary.json, review_queue.csv, "
-          f"{s['packets']} dispute packet(s) in {args.out}/packets/")
+          f"{s['packets']} dispute packet(s) in {args.out}/packets/ and email draft(s) in "
+          f"{args.out}/emails/")
 
 
 def _date_arg(value: str):
@@ -71,6 +75,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="days from deduction date to dispute deadline (default: 30)")
         sp.add_argument("--as-of", metavar="DATE", type=_date_arg,
                         help="date to compute days-to-deadline from (default: today)")
+        sp.add_argument("--sender", metavar='"NAME <EMAIL>"',
+                        help="From address and signature for email drafts")
+        sp.add_argument("--contacts", metavar="JSON",
+                        help='customer -> deductions email: {"Northgate Grocers": "ap@..."}')
         sp.add_argument("--codes", metavar="JSON",
                         help='retailer code map file: {"S01": "SHORT", "PRC": "PRICE", ...}')
 
