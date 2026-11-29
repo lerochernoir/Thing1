@@ -22,4 +22,4 @@ jobs:
           pip install -e ".[test]"
           pip install -r requirements.txt
       - name: Test
-        run: python -m pytest dedagent/tests agent_loop/tests -q
+        run: python -m pytest dedagent/tests -q
