@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dedagent"
+version = "0.1.0"
+description = "Rules-based retailer deduction triage and dispute packets for small CPG suppliers"
+requires-python = ">=3.10"
+dependencies = ["reportlab>=4"]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+
+[project.scripts]
+dedagent = "dedagent.cli:main"
+
+[tool.setuptools]
+packages = ["dedagent"]

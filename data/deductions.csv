@@ -1,0 +1,81 @@
+deduction_id,customer,invoice_id,sku,deduction_code,amount,deduction_date,memo
+DED-90030,Summit Natural Co-op,INV-020350,,PRICE,482.52,2026-07-06,Price variance vs. retailer cost file
+DED-90054,Harborview Foods,INV-020260,,PRICE,286.78,2026-07-12,Price variance vs. retailer cost file
+DED-90006,Prairie Fresh Markets,INV-020275,,SHORT,92.36,2026-07-18,Shortage 4 cs at receiving
+DED-90044,Harborview Foods,INV-020344,,SHORT,57.74,2026-07-20,Shortage 2 cs at receiving
+DED-90048,Prairie Fresh Markets,INV-020353,,SHORT,114.56,2026-07-20,Shortage 8 cs at receiving
+DED-90005,Harborview Foods,INV-020335,,MDF,49.68,2026-07-22,MDF chargeback
+DED-90073,Prairie Fresh Markets,INV-099073,,SHORT,666.00,2026-07-28,Retailer-originated claim
+DED-90070,Summit Natural Co-op,INV-020350,,SHORT,402.10,2026-08-01,Shortage per retailer receiving count
+DED-90018,Keystone Wholesale Club,INV-020377,,LATE,24.43,2026-08-02,OTIF fine - 3% late delivery
+DED-90016,Prairie Fresh Markets,INV-020275,,LATE,166.25,2026-08-03,OTIF fine - 3% late delivery
+DED-90014,Harborview Foods,INV-020287,,SHORT,144.38,2026-08-13,Shortage per retailer receiving count
+DED-90021,Keystone Wholesale Club,INV-020380,,SHORT,109.48,2026-08-14,Shortage 7 cs at receiving
+DED-90025,Keystone Wholesale Club,INV-020386,GRN-OAT-16,MDF,167.16,2026-08-17,MDF chargeback
+DED-90032,Keystone Wholesale Club,INV-020386,SNK-JRK-10,PRICE,510.19,2026-08-17,Price variance vs. retailer cost file
+DED-90045,Keystone Wholesale Club,INV-020380,,LATE,93.84,2026-08-20,OTIF fine - 3% late delivery
+DED-90002,Summit Natural Co-op,INV-020374,,SHORT,131.04,2026-08-22,Shortage 9 cs at receiving
+DED-90052,Harborview Foods,INV-020266,,SHORT,102.96,2026-08-24,Shortage at receiving
+DED-90000,Prairie Fresh Markets,INV-020299,,PRICE,239.40,2026-08-25,Price variance vs. retailer cost file
+DED-90063,Prairie Fresh Markets,INV-020347,,SHORT,55.23,2026-08-25,Shortage at receiving
+DED-90074,Keystone Wholesale Club,INV-099074,,SHORT,176.00,2026-08-26,Retailer-originated claim
+DED-90035,Keystone Wholesale Club,INV-020356,,SHORT,141.24,2026-08-28,Shortage 6 cs at receiving
+DED-90036,Summit Natural Co-op,INV-020323,,PRICE,88.31,2026-08-29,Price variance vs. retailer cost file
+DED-90020,Harborview Foods,INV-020266,,PRICE,370.66,2026-08-30,Price variance vs. retailer cost file
+DED-90046,Keystone Wholesale Club,INV-020290,,SHORT,171.63,2026-08-30,Shortage 9 cs at receiving
+DED-90060,Keystone Wholesale Club,INV-020386,,SHORT,177.15,2026-08-31,Shortage 5 cs at receiving
+DED-90076,Prairie Fresh Markets,INV-020275,,LATE,166.25,2026-09-01,OTIF fine - 3% late delivery
+DED-90050,Keystone Wholesale Club,INV-020341,BAK-GFB-08,SPOIL,56.95,2026-09-02,SPOIL chargeback
+DED-90075,Harborview Foods,INV-020287,,SHORT,144.38,2026-09-02,Shortage per retailer receiving count
+DED-90043,Keystone Wholesale Club,INV-020341,BEV-KMB-12,SHORT,139.75,2026-09-03,Shortage 5 cs at receiving
+DED-90004,Keystone Wholesale Club,INV-020386,SNK-JRK-10,SHORT,177.15,2026-09-06,Shortage 5 cs at receiving
+DED-90061,Keystone Wholesale Club,INV-020341,BAK-GFB-08,PRICE,64.32,2026-09-12,Price variance vs. retailer cost file
+DED-90007,BlueRiver Supermarkets,INV-020263,BAK-GFB-08,PRICE,138.24,2026-09-14,Price variance vs. retailer cost file
+DED-90008,BlueRiver Supermarkets,INV-020263,GRN-OAT-16,MDF,28.95,2026-09-14,MDF chargeback
+DED-90078,Keystone Wholesale Club,INV-020380,,SHORT,109.48,2026-09-18,Shortage 7 cs at receiving
+DED-90047,Keystone Wholesale Club,INV-020356,,PRICE,338.98,2026-09-20,Price variance vs. retailer cost file
+DED-90022,BlueRiver Supermarkets,INV-020263,GRN-ALM-12,SHORT,132.86,2026-09-22,Shortage 7 cs at receiving
+DED-90031,Prairie Fresh Markets,INV-020326,GRN-OAT-16,PROMO,33.16,2026-09-22,PROMO chargeback
+DED-90040,BlueRiver Supermarkets,INV-020263,GRN-ALM-12,LATE,45.55,2026-09-23,OTIF fine - 3% late delivery
+DED-90003,Keystone Wholesale Club,INV-020341,BEV-CLD-24,LATE,206.28,2026-09-26,OTIF fine - 3% late delivery
+DED-90049,Keystone Wholesale Club,INV-020341,,PRICE,678.12,2026-09-27,Price variance vs. retailer cost file
+DED-90066,Prairie Fresh Markets,INV-020326,GRN-OAT-16,PRICE,54.26,2026-09-28,Price variance vs. retailer cost file
+DED-90069,Northgate Grocers,INV-020320,,LATE,122.00,2026-09-29,OTIF fine - 3% late delivery
+DED-90027,Keystone Wholesale Club,INV-020365,,LATE,98.25,2026-09-30,OTIF fine - 3% late delivery
+DED-90019,Keystone Wholesale Club,INV-020359,,SHORT,186.64,2026-10-05,Shortage 8 cs at receiving
+DED-90057,BlueRiver Supermarkets,INV-020263,,SHORT,151.84,2026-10-06,Shortage 8 cs at receiving
+DED-90077,Summit Natural Co-op,INV-020323,,PRICE,88.31,2026-10-07,Price variance vs. retailer cost file
+DED-90023,BlueRiver Supermarkets,INV-020269,,SHORT,183.85,2026-10-10,Shortage 5 cs at receiving
+DED-90042,BlueRiver Supermarkets,INV-020311,,LATE,234.06,2026-10-12,OTIF fine - 3% late delivery
+DED-90051,Keystone Wholesale Club,INV-020359,,LATE,106.96,2026-10-15,OTIF fine - 3% late delivery
+DED-90072,Keystone Wholesale Club,INV-099072,,PRICE,887.00,2026-10-16,Retailer-originated claim
+DED-90011,Prairie Fresh Markets,INV-020293,,SPOIL,72.20,2026-10-17,SPOIL chargeback
+DED-90065,Keystone Wholesale Club,INV-020359,GRN-OAT-16,SHORT,139.98,2026-10-18,Shortage 6 cs at receiving
+DED-90024,Keystone Wholesale Club,INV-020359,GRN-OAT-16,PRICE,139.98,2026-10-19,Price variance vs. retailer cost file
+DED-90001,BlueRiver Supermarkets,INV-020269,SNK-JRK-10,LATE,165.47,2026-10-20,OTIF fine - 3% late delivery
+DED-90058,BlueRiver Supermarkets,INV-020317,,LATE,30.68,2026-10-20,OTIF fine - 3% late delivery
+DED-90056,BlueRiver Supermarkets,INV-020317,,SHORT,102.28,2026-10-23,Shortage 4 cs at receiving
+DED-90053,BlueRiver Supermarkets,INV-020317,,PRICE,61.37,2026-10-24,Price variance vs. retailer cost file
+DED-90041,Northgate Grocers,INV-020320,,SHORT,237.23,2026-10-25,Shortage 7 cs at receiving
+DED-90013,Harborview Foods,INV-020371,,LATE,33.44,2026-10-26,OTIF fine - 3% late delivery
+DED-90062,Harborview Foods,INV-020371,,PRICE,66.89,2026-10-26,Price variance vs. retailer cost file
+DED-90028,BlueRiver Supermarkets,INV-020311,,PRICE,468.12,2026-10-27,Price variance vs. retailer cost file
+DED-90071,Prairie Fresh Markets,INV-020278,SNK-JRK-10,PRICE,542.30,2026-10-27,Price variance vs. retailer cost file
+DED-90009,Keystone Wholesale Club,INV-020302,,PRICE,451.20,2026-10-29,Price variance vs. retailer cost file
+DED-90015,BlueRiver Supermarkets,INV-020311,,COMPLIANCE,378.63,2026-10-31,COMPLIANCE chargeback
+DED-90010,Northgate Grocers,INV-020338,SNK-JRK-10,PRICE,550.66,2026-11-01,Price variance vs. retailer cost file
+DED-90064,Summit Natural Co-op,INV-020395,BEV-CLD-24,SHORT,229.60,2026-11-03,Shortage 7 cs at receiving
+DED-90039,Prairie Fresh Markets,INV-020278,,PROMO,681.16,2026-11-05,PROMO chargeback
+DED-90037,BlueRiver Supermarkets,INV-020311,,SHORT,117.03,2026-11-06,Shortage 3 cs at receiving
+DED-90017,Harborview Foods,INV-020371,,SHORT,195.09,2026-11-08,Shortage 7 cs at receiving
+DED-90034,Prairie Fresh Markets,INV-020278,SAU-HOT-12,LATE,47.95,2026-11-09,OTIF fine - 3% late delivery
+DED-90033,Summit Natural Co-op,INV-020395,,SHORT,186.73,2026-11-11,Shortage at receiving
+DED-90079,BlueRiver Supermarkets,INV-020311,,PRICE,468.12,2026-11-12,Price variance vs. retailer cost file
+DED-90026,Northgate Grocers,INV-020338,GRN-OAT-16,SHORT,110.90,2026-11-14,Shortage 5 cs at receiving
+DED-90012,Northgate Grocers,INV-020338,SNK-JRK-10,LATE,275.33,2026-11-18,OTIF fine - 3% late delivery
+DED-90029,Prairie Fresh Markets,INV-020389,,PRICE,74.81,2026-11-18,Price variance vs. retailer cost file
+DED-90059,Northgate Grocers,INV-020338,,SHORT,44.36,2026-11-18,Shortage 2 cs at receiving
+DED-90055,Summit Natural Co-op,INV-020395,BEV-CLD-24,PRICE,196.80,2026-11-21,Price variance vs. retailer cost file
+DED-90038,Summit Natural Co-op,INV-020395,GRN-ALM-12,SHORT,171.06,2026-11-25,Shortage per retailer receiving count
+DED-90068,Summit Natural Co-op,INV-020395,GRN-ALM-12,PRICE,70.38,2026-11-25,Price variance vs. retailer cost file
+DED-90067,Summit Natural Co-op,INV-020395,,PRICE,626.32,2026-11-27,Price variance vs. retailer cost file
