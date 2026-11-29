@@ -60,9 +60,10 @@ These are evaluated in order. The first match decides the verdict.
 | 5 | `SHORT_OVERCLAIM` | SHORT: POD shows a shortage with no exceptions, and the deduction > Σ(short qty × invoice unit price) | PARTIAL | the excess |
 | 6 | `SHORT_SUPPORTED` | SHORT: otherwise (the claim is within the documented shortage, or the POD notes exceptions) | VALID | $0 |
 | 7 | `PRICE_AT_OR_BELOW_PO` | PRICE: invoice unit price ≤ PO agreed cost on every line | INVALID | full amount |
-| 8 | `PRICE_ABOVE_PO` | PRICE: some line is invoiced above PO cost | VALID | $0 |
-| 9 | `LATE_ON_TIME` | LATE: every line delivered on or before its must-arrive-by date | INVALID | full amount |
-| 10 | `LATE_CONFIRMED` | LATE: some line delivered after its must-arrive-by date | VALID | $0 |
+| 8 | `PRICE_OVERCLAIM` | PRICE: deduction > Σ((invoice price − PO cost) × qty billed) over the overbilled lines | PARTIAL | the excess |
+| 9 | `PRICE_ABOVE_PO` | PRICE: otherwise (the claim is within the documented overcharge) | VALID | $0 |
+| 10 | `LATE_ON_TIME` | LATE: every line delivered on or before its must-arrive-by date | INVALID | full amount |
+| 11 | `LATE_CONFIRMED` | LATE: some line delivered after its must-arrive-by date | VALID | $0 |
 
 - The first occurrence of a duplicated deduction is judged on its merits; only
   later re-takes are flagged as duplicates.
@@ -157,47 +158,49 @@ $ dedagent run --as-of 2026-11-29
 DEDUCTION SUMMARY
 ==============================================================
 Deductions evaluated : 80
-$ deducted           : $   16,530.75
-$ disputable         : $    5,833.94  (35.3%)
-Dispute packets      : 35 (25 past the 30-day deadline as of 2026-11-29)
-Review queue         : 14 deduction(s) in review_queue.csv
+$ deducted           : $   15,862.03
+$ disputable         : $    5,853.57  (36.9%)
+Dispute packets      : 41 (33 past the 30-day deadline as of 2026-11-29)
+Review queue         : 15 deduction(s) in review_queue.csv
 
 By verdict       count         deducted       disputable
 --------------------------------------------------------------
-  INVALID           32   $    5,569.80   $    5,569.80
-  PARTIAL            3   $      717.54   $      264.14
-  VALID             31   $    6,772.32   $        0.00
-  NEEDS_REVIEW      14   $    3,471.09   $        0.00
+  INVALID           32   $    4,858.11   $    4,858.11
+  PARTIAL            9   $    2,964.39   $      995.46
+  VALID             24   $    3,149.13   $        0.00
+  NEEDS_REVIEW      15   $    4,890.40   $        0.00
 
 By code          count         deducted       disputable
 --------------------------------------------------------------
-  COMPLIANCE         1   $      378.63   $        0.00
-  DUPLICATE          5   $      976.54   $      976.54
-  LATE              14   $    1,650.49   $      727.65
-  MDF                3   $      245.79   $        0.00
-  PRICE             23   $    7,387.61   $    2,116.14
-  PROMO              2   $      714.32   $        0.00
-  SHORT             30   $    5,048.22   $    2,013.61
-  SPOIL              2   $      129.15   $        0.00
+  COMPLIANCE         2   $      701.47   $        0.00
+  DUPLICATE          5   $      452.61   $      452.61
+  LATE              21   $    3,121.98   $      899.25
+  MDF                2   $       78.63   $        0.00
+  PRICE             20   $    5,827.15   $    3,425.25
+  PROMO              3   $    1,704.94   $        0.00
+  SHORT             24   $    3,667.29   $    1,076.46
+  SPOIL              3   $      307.96   $        0.00
 
 By customer                count       deducted     disputable
 --------------------------------------------------------------
-  Keystone Wholesale Club     24 $    5,352.16 $    2,018.14
-  BlueRiver Supermarkets      15 $    2,707.05 $    1,285.93
-  Northgate Grocers            6 $    1,340.48 $      827.92
-  Summit Natural Co-op        11 $    2,673.17 $      749.97
-  Prairie Fresh Markets       14 $    3,005.89 $      550.19
-  Harborview Foods            10 $    1,452.00 $      401.79
+  Keystone Wholesale Club     20 $    4,682.83 $    1,746.96
+  Northgate Grocers            9 $    2,549.30 $    1,161.17
+  Harborview Foods            18 $    3,389.35 $      959.89
+  Prairie Fresh Markets       12 $    1,772.60 $      728.36
+  BlueRiver Supermarkets      13 $    2,213.46 $      683.53
+  Summit Natural Co-op         8 $    1,254.49 $      573.66
 ```
 
 Sample rows:
 
 ```
 # verdicts.csv
-DED-90070,Summit Natural Co-op,INV-020350,,SHORT,SHORT,402.10,PARTIAL,201.05,SHORT_OVERCLAIM,
-  POD confirms shortage of 5 x $40.21 = $201.05; deduction of $402.10 exceeds it by $201.05.,,2026-08-31,-90
+DED-90014,Harborview Foods,INV-020287,,SHORT,SHORT,144.38,PARTIAL,28.88,SHORT_OVERCLAIM,
+  POD confirms shortage of 5 x $23.10 = $115.50; deduction of $144.38 exceeds it by $28.88.,,2026-09-12,-78
+DED-90053,Keystone Wholesale Club,INV-020380,,PRICE,PRICE,231.40,PARTIAL,53.40,PRICE_OVERCLAIM,
+  Invoiced above PO cost: $15.64 > PO $14.75. Documented overcharge is $178.00; deduction of $231.40 exceeds it by $53.40.,,2026-08-30,-91
 # review_queue.csv
-DED-90039,Prairie Fresh Markets,INV-020278,,PROMO,681.16,2026-11-05,UNKNOWN_CODE,rule for code PROMO
+DED-90023,Northgate Grocers,INV-020338,SNK-JRK-10,PROMO,713.34,2026-10-29,UNKNOWN_CODE,rule for code PROMO
 ```
 
 ## Tests

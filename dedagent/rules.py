@@ -9,11 +9,13 @@ Evaluation order per deduction:
        SHORT: every line: POD qty_signed >= qty_billed, no exceptions  -> INVALID
               no exceptions, deduction > sum(short qty x unit price)   -> PARTIAL
               otherwise                                                -> VALID
-       PRICE: every line: invoice unit_price <= PO agreed_unit_cost    -> INVALID, else VALID
+       PRICE: every line: invoice unit_price <= PO agreed_unit_cost    -> INVALID
+              deduction > sum((price - PO cost) x qty billed)          -> PARTIAL
+              otherwise                                                -> VALID
        LATE:  every line: POD delivered_date <= PO must_arrive_by      -> INVALID, else VALID
 
 Disputable amount = full deduction when INVALID; the excess over the documented
-shortage value when PARTIAL; else 0.
+shortage or overcharge value when PARTIAL; else 0.
 """
 from __future__ import annotations
 
@@ -180,8 +182,23 @@ def evaluate_one(ded: Deduction, lines: list[Line]) -> Verdict:
                        f"${po.agreed_unit_cost}/unit.")
             return Verdict(ded, INVALID, "PRICE_AT_OR_BELOW_PO", why, ded.amount, lines,
                            evidence=ev)
+        supported = sum((money((ln.invoice.unit_price - ln.po.agreed_unit_cost)
+                               * ln.invoice.qty_billed)
+                         for ln in lines if ln.invoice.unit_price > ln.po.agreed_unit_cost), ZERO)
+        ev.append(("Documented overcharge",
+                   " + ".join(f"({ln.invoice.unit_price} - {ln.po.agreed_unit_cost}) x "
+                              f"{ln.invoice.qty_billed}" for ln in lines
+                              if ln.invoice.unit_price > ln.po.agreed_unit_cost)
+                   + f" = ${supported}"))
+        if ded.amount > supported:
+            excess = ded.amount - supported
+            return Verdict(ded, PARTIAL, "PRICE_OVERCLAIM",
+                           "Invoiced above PO cost: " + "; ".join(over) + f". Documented "
+                           f"overcharge is ${supported}; deduction of ${ded.amount} exceeds it "
+                           f"by ${excess}.", excess, lines, evidence=ev)
         return Verdict(ded, VALID, "PRICE_ABOVE_PO",
-                       "Invoiced above PO cost: " + "; ".join(over) + ".",
+                       "Invoiced above PO cost: " + "; ".join(over) + f". Deduction of "
+                       f"${ded.amount} is within the documented overcharge of ${supported}.",
                        lines=lines, evidence=ev)
 
     # LATE
