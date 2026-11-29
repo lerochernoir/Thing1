@@ -1,0 +1,8 @@
+{
+  "name": "BlueRiver Supermarkets",
+  "aliases": [
+    "Blue River"
+  ],
+  "dispute_window_days": 60,
+  "contact": "deductions@blueriver.example"
+}

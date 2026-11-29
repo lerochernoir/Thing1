@@ -242,13 +242,18 @@ def apply_code_map(ded: Deduction, code_map: dict[str, str]) -> Deduction:
     return replace(ded, code=target, retailer_code=ded.code)
 
 
-def evaluate(ds: Dataset, code_map: dict | None = None) -> list[Verdict]:
-    """Judge every deduction. `code_map` remaps retailer codes; unmapped unknowns stay
-    NEEDS_REVIEW."""
+def evaluate(ds: Dataset, code_map: dict | None = None, profiles=None) -> list[Verdict]:
+    """Judge every deduction. `code_map` remaps retailer codes globally; a retailer profile's
+    codes take precedence for that retailer. Unmapped unknowns stay NEEDS_REVIEW."""
     cmap = build_code_map(code_map)
+
+    def mapped(d: Deduction) -> Deduction:
+        own = profiles.codes(d.customer) if profiles else {}
+        return apply_code_map(d, {**cmap, **build_code_map(own)} if own else cmap)
+
     seen: dict[tuple, str] = {}
     out: list[Verdict] = []
-    for ded in (apply_code_map(d, cmap) for d in ds.deductions):
+    for ded in (mapped(d) for d in ds.deductions):
         lines = resolve_lines(ded, ds)
         key = (ded.invoice_id, ded.sku, ded.code, ded.amount)
         if key in seen:

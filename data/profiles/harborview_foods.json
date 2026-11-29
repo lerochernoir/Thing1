@@ -1,0 +1,10 @@
+{
+  "name": "Harborview Foods",
+  "dispute_window_days": 45,
+  "contact": "ap-disputes@harborview.example",
+  "codes": {
+    "SHRT": "SHORT",
+    "PRC": "PRICE",
+    "OTIF": "LATE"
+  }
+}

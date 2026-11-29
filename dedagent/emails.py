@@ -77,10 +77,12 @@ def body(v: Verdict, supplier: str, sender: str, due: date | None, days_left: in
 
 
 def write_email(v: Verdict, path: Path, pdf: Path, supplier: str, sender: str,
-                contacts: dict[str, str], due: date | None, days_left: int | None) -> bool:
-    """Write one .eml draft. Returns True if a recipient was found."""
+                contacts: dict[str, str], due: date | None, days_left: int | None,
+                to: str = "") -> bool:
+    """Write one .eml draft. `to` (e.g. from a retailer profile) wins over `contacts`.
+    Returns True if a recipient was found."""
     msg = EmailMessage()
-    to = contacts.get(" ".join(v.deduction.customer.lower().split()), "")
+    to = to or contacts.get(" ".join(v.deduction.customer.lower().split()), "")
     if to:
         msg["To"] = to
     if sender:

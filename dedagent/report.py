@@ -19,7 +19,8 @@ from dedagent.rules import DISPUTABLE, INVALID, NEEDS_REVIEW, PARTIAL, VALID, ZE
 
 VERDICT_FIELDS = ["deduction_id", "customer", "invoice_id", "sku", "deduction_code",
                   "retailer_code", "amount", "verdict", "disputable_amount", "rule", "reason",
-                  "duplicate_of", "dispute_deadline", "days_to_deadline"]
+                  "duplicate_of", "dispute_deadline", "days_to_deadline", "outcome",
+                  "recovered_amount"]
 REVIEW_FIELDS = ["deduction_id", "customer", "invoice_id", "sku", "retailer_code", "amount",
                  "deduction_date", "rule", "needs"]
 DEFAULT_WINDOW = 30
@@ -35,15 +36,22 @@ def deadline(v: Verdict, window: int, as_of: date) -> tuple[date | None, int | N
     return due, (due - as_of).days
 
 
-def write_verdicts(verdicts: list[Verdict], path: Path, window: int = DEFAULT_WINDOW,
-                   as_of: date | None = None) -> None:
+def _window(window, v: Verdict) -> int:
+    """`window` is a day count or a function of the verdict (per-retailer profiles)."""
+    return window(v) if callable(window) else window
+
+
+def write_verdicts(verdicts: list[Verdict], path: Path, window=DEFAULT_WINDOW,
+                   as_of: date | None = None, ledger: dict | None = None) -> None:
     as_of = as_of or date.today()
+    ledger = ledger or {}
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=VERDICT_FIELDS)
         w.writeheader()
         for v in verdicts:
             d = v.deduction
-            due, left = deadline(v, window, as_of)
+            due, left = deadline(v, _window(window, v), as_of)
+            o = ledger.get(d.deduction_id)
             w.writerow(dict(deduction_id=d.deduction_id, customer=d.customer,
                             invoice_id=d.invoice_id, sku=d.sku, deduction_code=d.code,
                             retailer_code=d.retailer_code or d.code,
@@ -51,7 +59,9 @@ def write_verdicts(verdicts: list[Verdict], path: Path, window: int = DEFAULT_WI
                             disputable_amount=f"{v.disputable_amount}", rule=v.rule,
                             reason=v.reason, duplicate_of=v.duplicate_of or "",
                             dispute_deadline=due.isoformat() if due else "",
-                            days_to_deadline="" if left is None else left))
+                            days_to_deadline="" if left is None else left,
+                            outcome=o.outcome if o else "",
+                            recovered_amount=f"{o.recovered}" if o else ""))
 
 
 def write_review_queue(verdicts: list[Verdict], path: Path) -> int:
@@ -120,10 +130,13 @@ def format_summary(s: dict) -> str:
          f"Deductions evaluated : {s['count']}",
          f"$ deducted           : ${s['total_deducted']:>12,.2f}",
          f"$ disputable         : ${s['total_disputable']:>12,.2f}  ({s['recovery_rate']}%)",
-         *([f"Dispute packets      : {s['packets']} ({s['past_deadline']} past the "
-            f"{s['dispute_window_days']}-day deadline as of {s['as_of']})",
-            f"Email drafts         : {s['emails']} in emails/ ({s['emails_addressed']} with a "
-            f"recipient from --contacts)",
+         *([f"Dispute packets      : {s['packets']} ({s['past_deadline']} open disputes past "
+            f"their deadline as of {s['as_of']}; default window "
+            f"{s['dispute_window_days']} days)",
+            f"Retailer profiles    : {s['profiles']} loaded, {s['profile_matched']} of "
+            f"{s['count']} deductions matched",
+            f"Email drafts         : {s['emails']} in emails/ for open disputes "
+            f"({s['emails_addressed']} with a recipient)",
             f"Review queue         : {s['review_queue']} deduction(s) in review_queue.csv"]
            if "packets" in s else []),
          "", f"{'By verdict':<16}{'count':>6}{'deducted':>17}{'disputable':>17}", "-" * 62]
@@ -224,9 +237,20 @@ def write_packet(v: Verdict, path: Path, supplier: str, window: int = DEFAULT_WI
 
 def write_outputs(verdicts: list[Verdict], out_dir: Path, supplier: str,
                   window: int = DEFAULT_WINDOW, as_of: date | None = None,
-                  sender: str = "", contacts: dict | None = None) -> dict:
+                  sender: str = "", contacts: dict | None = None,
+                  ledger: dict | None = None, profiles=None) -> dict:
+    """Write every output. Packets cover all INVALID/PARTIAL deductions (evidence archive);
+    email drafts only those with no recorded outcome yet, so nothing is sent twice."""
     from dedagent.emails import build_contacts, write_email
+    from dedagent.outcomes import format_stats, stats, write_stats_csv
+    from dedagent.profiles import Profiles
     contacts = build_contacts(contacts)
+    ledger = ledger or {}
+    profiles = profiles or Profiles()
+    default_window = window
+
+    def window_of(v: Verdict) -> int:
+        return profiles.window(v.deduction.customer, default_window)
     as_of = as_of or date.today()
     out_dir = Path(out_dir)
     packets, emails = out_dir / "packets", out_dir / "emails"
@@ -234,22 +258,31 @@ def write_outputs(verdicts: list[Verdict], out_dir: Path, supplier: str,
         folder.mkdir(parents=True, exist_ok=True)
         for old in folder.glob(pattern):
             old.unlink()
-    write_verdicts(verdicts, out_dir / "verdicts.csv", window, as_of)
-    n = overdue = addressed = 0
+    write_verdicts(verdicts, out_dir / "verdicts.csv", window_of, as_of, ledger)
+    n = overdue = addressed = drafts = 0
     for v in verdicts:
         if v.verdict in DISPUTABLE:
             pdf = packets / f"dispute_{v.deduction.deduction_id}.pdf"
-            write_packet(v, pdf, supplier, window, as_of)
+            write_packet(v, pdf, supplier, window_of(v), as_of)
             n += 1
-            due, left = deadline(v, window, as_of)
+            if v.deduction.deduction_id in ledger:
+                continue  # already resolved: no deadline pressure, no new email
+            due, left = deadline(v, window_of(v), as_of)
             overdue += left is not None and left < 0
+            drafts += 1
             addressed += write_email(v, emails / f"dispute_{v.deduction.deduction_id}.eml", pdf,
-                                     supplier, sender, contacts, due, left)
+                                     supplier, sender, contacts, due, left,
+                                     to=profiles.contact(v.deduction.customer))
     s = summarize(verdicts)
-    s.update(packets=n, emails=n, emails_addressed=addressed,
+    st = stats(verdicts, ledger)
+    write_stats_csv(st, out_dir / "outcome_stats.csv")
+    matched = sum(1 for v in verdicts if profiles.get(v.deduction.customer))
+    s.update(packets=n, emails=drafts, emails_addressed=addressed, outcomes=st,
+             profiles=len(profiles), profile_matched=matched,
              review_queue=write_review_queue(verdicts, out_dir / "review_queue.csv"),
              dispute_window_days=window, as_of=as_of.isoformat(), past_deadline=overdue)
-    (out_dir / "summary.txt").write_text(format_summary(s), encoding="utf-8")
+    (out_dir / "summary.txt").write_text(format_summary(s) + "\n" + format_stats(st),
+                                         encoding="utf-8")
     (out_dir / "summary.json").write_text(summary_json(s), encoding="utf-8")
     return s
 
