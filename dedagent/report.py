@@ -6,6 +6,7 @@ from collections import defaultdict
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
+from xml.sax.saxutils import escape as esc
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -15,7 +16,7 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from dedagent.rules import DISPUTABLE, INVALID, NEEDS_REVIEW, PARTIAL, VALID, ZERO, Verdict
 
-VERDICT_FIELDS = ["deduction_id", "customer", "invoice_id", "deduction_code", "amount",
+VERDICT_FIELDS = ["deduction_id", "customer", "invoice_id", "sku", "deduction_code", "amount",
                   "verdict", "disputable_amount", "rule", "reason", "duplicate_of"]
 
 
@@ -26,7 +27,7 @@ def write_verdicts(verdicts: list[Verdict], path: Path) -> None:
         for v in verdicts:
             d = v.deduction
             w.writerow(dict(deduction_id=d.deduction_id, customer=d.customer,
-                            invoice_id=d.invoice_id, deduction_code=d.code,
+                            invoice_id=d.invoice_id, sku=d.sku, deduction_code=d.code,
                             amount=f"{d.amount}", verdict=v.verdict,
                             disputable_amount=f"{v.disputable_amount}", rule=v.rule,
                             reason=v.reason, duplicate_of=v.duplicate_of or ""))
@@ -88,41 +89,49 @@ def _table(rows, widths):
 
 def write_packet(v: Verdict, path: Path, supplier: str) -> None:
     ss = getSampleStyleSheet()
-    d, inv, po, pod = v.deduction, v.invoice, v.po, v.pod
+    d = v.deduction
     doc = SimpleDocTemplate(str(path), pagesize=letter, leftMargin=0.8 * inch,
                             rightMargin=0.8 * inch, topMargin=0.7 * inch,
                             title=f"Dispute {d.deduction_id}", author=supplier)
     story = [
         Paragraph(f"Deduction Dispute &mdash; {d.deduction_id}", ss["Title"]),
-        Paragraph(f"From: <b>{supplier}</b> &nbsp;&nbsp; To: <b>{d.customer}</b> "
+        Paragraph(f"From: <b>{esc(supplier)}</b> &nbsp;&nbsp; To: <b>{esc(d.customer)}</b> "
                   f"Accounts Payable / Deductions &nbsp;&nbsp; Date: {date.today().isoformat()}",
                   ss["Normal"]),
         Spacer(1, 10),
         Paragraph("Deduction", ss["Heading2"]),
         _table([["Deduction ID", d.deduction_id], ["Verdict", v.verdict], ["Customer", d.customer],
-                ["Invoice", d.invoice_id], ["Code", d.code],
+                ["Invoice", d.invoice_id + (f" (SKU {d.sku})" if d.sku else "")],
+                ["Code", d.code],
                 ["Deduction date", d.deduction_date.isoformat() if d.deduction_date else "-"],
                 ["Retailer memo", d.memo or "-"], ["Amount deducted", f"${d.amount:,.2f}"]],
                [1.8 * inch, 4.9 * inch]),
         Paragraph("Finding", ss["Heading2"]),
-        Paragraph(f"<b>Rule {v.rule}:</b> {v.reason}", ss["Normal"]),
+        Paragraph(f"<b>Rule {v.rule}:</b> {esc(v.reason)}", ss["Normal"]),
         Spacer(1, 6),
         _table(v.evidence or [["-", "-"]], [1.8 * inch, 4.9 * inch]),
     ]
-    docs = []
-    if inv:
-        docs += [["Invoice", f"{inv.invoice_id} dated {inv.invoice_date} | SKU {inv.sku} | "
-                             f"{inv.qty_billed} @ ${inv.unit_price} = ${inv.total:,.2f}"]]
-    if po:
-        docs += [["Purchase order", f"{po.po_number} | {po.qty_ordered} ordered @ "
-                                    f"${po.agreed_unit_cost} | MABD {po.must_arrive_by}"]]
-    if pod:
-        docs += [["Proof of delivery", f"{pod.pod_id} | delivered {pod.delivered_date} | "
-                                       f"{pod.qty_signed} signed by {pod.signed_by or '-'} | "
-                                       f"exceptions: {pod.exceptions or 'none'}"]]
+    docs, seen_po = [], set()
+    for ln in v.lines:
+        inv, po, pod = ln.invoice, ln.po, ln.pod
+        if inv:
+            docs.append(["Invoice", f"{inv.invoice_id} dated {inv.invoice_date} | SKU {inv.sku} | "
+                                    f"{inv.qty_billed} @ ${inv.unit_price} = ${inv.total:,.2f}"])
+        if po and (po.po_number, po.sku) not in seen_po:
+            seen_po.add((po.po_number, po.sku))
+            docs.append(["Purchase order", f"{po.po_number}"
+                                           + (f" | SKU {po.sku}" if po.sku else "")
+                                           + f" | {po.qty_ordered} ordered @ "
+                                           f"${po.agreed_unit_cost} | MABD {po.must_arrive_by}"])
+        if pod:
+            docs.append(["Proof of delivery", f"{pod.pod_id or '-'}"
+                                              + (f" | SKU {pod.sku}" if pod.sku else "")
+                                              + f" | delivered {pod.delivered_date} | "
+                                              f"{pod.qty_signed} signed by {pod.signed_by or '-'}"
+                                              f" | exceptions: {pod.exceptions or 'none'}"])
     if docs:
         story += [Paragraph("Supporting documents (attached)", ss["Heading2"]),
-                  _table([[a, Paragraph(b, ss["BodyText"])] for a, b in docs],
+                  _table([[a, Paragraph(esc(b), ss["BodyText"])] for a, b in docs],
                          [1.8 * inch, 4.9 * inch])]
     story += [
         Paragraph("Request", ss["Heading2"]),

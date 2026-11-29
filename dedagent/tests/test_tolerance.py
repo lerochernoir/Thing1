@@ -65,9 +65,9 @@ def test_messy_files_load_with_column_map(messy):
     d1, d2 = ds.deductions
     assert (d1.code, d1.amount) == ("SHORT", Decimal("1000.00"))  # negative -> magnitude
     assert d2.deduction_date == date(2026, 7, 16)
-    assert ds.invoices["INV-1"].qty_billed == 1000
-    assert ds.pos["PO-1"].must_arrive_by == date(2026, 6, 10)
-    assert ds.pods["INV-1"].delivered_date == date(2026, 6, 9)
+    assert ds.invoices["INV-1"][0].qty_billed == 1000
+    assert ds.pos["PO-1"][0].must_arrive_by == date(2026, 6, 10)
+    assert ds.pods["INV-1"][0].delivered_date == date(2026, 6, 9)
 
 
 def test_without_map_reports_missing_column(messy):

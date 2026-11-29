@@ -52,8 +52,8 @@ def test_blank_id(data):
         Dataset.load(data)
 
 
-@pytest.mark.parametrize("fname,col,what", [("invoices.csv", "invoice_id", "invoice_id"),
-                                            ("purchase_orders.csv", "po_number", "po_number")])
+@pytest.mark.parametrize("fname,col,what", [("invoices.csv", "invoice_id", "invoice line"),
+                                            ("purchase_orders.csv", "po_number", "PO line")])
 def test_duplicate_ids(data, fname, col, what):
     path = data / fname
     lines = path.read_text().splitlines()

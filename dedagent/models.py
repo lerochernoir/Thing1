@@ -56,6 +56,7 @@ class Deduction:
     amount: Decimal
     deduction_date: date | None
     memo: str = ""
+    sku: str = ""  # optional: deduction against one line of a multi-SKU invoice
 
 
 @dataclass(frozen=True)
@@ -91,15 +92,16 @@ class POD:
     qty_signed: int
     exceptions: str
     signed_by: str
+    sku: str = ""
 
 
-DEDUCTION_FIELDS = ["deduction_id", "customer", "invoice_id", "deduction_code",
+DEDUCTION_FIELDS = ["deduction_id", "customer", "invoice_id", "sku", "deduction_code",
                     "amount", "deduction_date", "memo"]
 INVOICE_FIELDS = ["invoice_id", "po_number", "customer", "sku", "invoice_date",
                   "qty_billed", "unit_price", "invoice_total"]
 PO_FIELDS = ["po_number", "customer", "sku", "qty_ordered", "agreed_unit_cost",
              "must_arrive_by"]
-POD_FIELDS = ["pod_id", "invoice_id", "delivered_date", "qty_signed",
+POD_FIELDS = ["pod_id", "invoice_id", "sku", "delivered_date", "qty_signed",
               "exceptions", "signed_by"]
 
 
@@ -184,14 +186,21 @@ def _rows(path: Path, required: list[str], mapping: dict[str, str] | None = None
         raise InputError(f"{path.name}: malformed CSV ({e})") from None
 
 
-def _unique(items, key, row_of, what: str) -> dict:
-    out, first = {}, {}
-    for item, row in zip(items, row_of):
+def _unique(items, key, rows, what: str) -> None:
+    first: dict = {}
+    for item, row in zip(items, rows):
         k = key(item)
-        if k in out:
-            raise InputError(f"{row.path.name} row {row.line}: duplicate {what} '{k}'"
+        if k in first:
+            label = " / SKU ".join(x for x in k if x) if isinstance(k, tuple) else k
+            raise InputError(f"{row.path.name} row {row.line}: duplicate {what} '{label}'"
                              f" (first seen on row {first[k]})")
-        out[k], first[k] = item, row.line
+        first[k] = row.line
+
+
+def _group(items, attr: str) -> dict[str, list]:
+    out: dict[str, list] = {}
+    for item in items:
+        out.setdefault(getattr(item, attr), []).append(item)
     return out
 
 
@@ -206,6 +215,7 @@ def load_deductions(path: Path, mapping: dict | None = None) -> list[Deduction]:
             amount=r.amount("amount", positive=True, absolute=True),
             deduction_date=r.date("deduction_date"),
             memo=r.text("memo"),
+            sku=r.text("sku"),
         )
         for r in rows
     ]
@@ -213,7 +223,7 @@ def load_deductions(path: Path, mapping: dict | None = None) -> list[Deduction]:
     return deds
 
 
-def load_invoices(path: Path, mapping: dict | None = None) -> dict[str, Invoice]:
+def load_invoices(path: Path, mapping: dict | None = None) -> dict[str, list[Invoice]]:
     rows = _rows(path, ["invoice_id", "po_number", "qty_billed", "unit_price"], mapping)
     invs = [
         Invoice(
@@ -227,10 +237,11 @@ def load_invoices(path: Path, mapping: dict | None = None) -> dict[str, Invoice]
         )
         for r in rows
     ]
-    return _unique(invs, lambda i: i.invoice_id, rows, "invoice_id")
+    _unique(invs, lambda i: (i.invoice_id, i.sku), rows, "invoice line")
+    return _group(invs, "invoice_id")
 
 
-def load_pos(path: Path, mapping: dict | None = None) -> dict[str, PurchaseOrder]:
+def load_pos(path: Path, mapping: dict | None = None) -> dict[str, list[PurchaseOrder]]:
     rows = _rows(path, ["po_number", "agreed_unit_cost", "must_arrive_by"], mapping)
     pos = [
         PurchaseOrder(
@@ -243,10 +254,11 @@ def load_pos(path: Path, mapping: dict | None = None) -> dict[str, PurchaseOrder
         )
         for r in rows
     ]
-    return _unique(pos, lambda p: p.po_number, rows, "po_number")
+    _unique(pos, lambda p: (p.po_number, p.sku), rows, "PO line")
+    return _group(pos, "po_number")
 
 
-def load_pods(path: Path, mapping: dict | None = None) -> dict[str, POD]:
+def load_pods(path: Path, mapping: dict | None = None) -> dict[str, list[POD]]:
     rows = _rows(path, ["invoice_id", "delivered_date", "qty_signed"], mapping)
     pods = [
         POD(
@@ -256,18 +268,20 @@ def load_pods(path: Path, mapping: dict | None = None) -> dict[str, POD]:
             qty_signed=r.integer("qty_signed"),
             exceptions=r.text("exceptions"),
             signed_by=r.text("signed_by"),
+            sku=r.text("sku"),
         )
         for r in rows
     ]
-    return _unique(pods, lambda p: p.invoice_id, rows, "POD for invoice_id")
+    _unique(pods, lambda p: (p.invoice_id, p.sku), rows, "POD line for invoice")
+    return _group(pods, "invoice_id")
 
 
 @dataclass
 class Dataset:
     deductions: list[Deduction]
-    invoices: dict[str, Invoice]
-    pos: dict[str, PurchaseOrder]
-    pods: dict[str, POD]
+    invoices: dict[str, list[Invoice]]  # invoice_id -> lines (one per SKU)
+    pos: dict[str, list[PurchaseOrder]]  # po_number -> lines
+    pods: dict[str, list[POD]]  # invoice_id -> POD lines
 
     @classmethod
     def load(cls, data_dir: Path, columns: dict | None = None) -> "Dataset":

@@ -36,13 +36,16 @@ re-takes are flagged.
 
 ## Input columns
 
-- `deductions.csv`: deduction_id, customer, invoice_id, deduction_code, amount, deduction_date, memo
+- `deductions.csv`: deduction_id, customer, invoice_id, [sku], deduction_code, amount, deduction_date, memo
 - `invoices.csv`: invoice_id, po_number, customer, sku, invoice_date, qty_billed, unit_price, invoice_total
 - `purchase_orders.csv`: po_number, customer, sku, qty_ordered, agreed_unit_cost, must_arrive_by
-- `pods.csv`: pod_id, invoice_id, delivered_date, qty_signed, exceptions, signed_by
+- `pods.csv`: pod_id, invoice_id, [sku], delivered_date, qty_signed, exceptions, signed_by
 
 Invoices link to POs via `po_number`; PODs link to invoices via `invoice_id`.
-One SKU per invoice/PO in v1.
+Multi-SKU: invoices, POs and PODs may have one row per SKU, keyed by
+(document id, `sku`). A deduction with a `sku` is judged on that line; one
+without is judged across every line of the invoice. Single-SKU files may omit
+`sku` on PODs and deductions.
 
 ## Outputs (`out/`)
 

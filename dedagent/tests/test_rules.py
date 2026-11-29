@@ -4,7 +4,13 @@ from decimal import Decimal
 import pytest
 
 from dedagent.models import POD, Dataset, Deduction, Invoice, PurchaseOrder
-from dedagent.rules import INVALID, NEEDS_REVIEW, PARTIAL, VALID, evaluate, evaluate_one
+from dedagent.rules import INVALID, NEEDS_REVIEW, PARTIAL, VALID, Line, evaluate
+from dedagent.rules import evaluate_one as _evaluate_one
+
+
+def evaluate_one(d, inv, po, pod):
+    """Single-line helper matching the original v1 call shape."""
+    return _evaluate_one(d, [Line(inv.sku if inv else "", inv, po, pod)])
 
 
 def ded(code="SHORT", amount="100.00", inv="INV-1", did="D1"):
@@ -62,7 +68,7 @@ def test_duplicate_flags_second_only():
         deductions=[ded("SHORT", did="D1"), ded("SHORT", did="D2"),
                     # D3: same invoice+code, different amount -> judged on merits
                     ded("SHORT", amount="50.00", did="D3")],
-        invoices={"INV-1": INV}, pos={"PO-1": PO}, pods={"INV-1": pod(qty=90)})
+        invoices={"INV-1": [INV]}, pos={"PO-1": [PO]}, pods={"INV-1": [pod(qty=90)]})
     v1, v2, v3 = evaluate(ds)
     assert v1.verdict == VALID
     assert (v2.verdict, v2.rule, v2.duplicate_of) == (INVALID, "DUPLICATE", "D1")
@@ -73,7 +79,7 @@ def test_duplicate_flags_second_only():
 def test_partial_packet_and_summary(tmp_path):
     from dedagent.report import summarize, write_outputs
     ds = Dataset(deductions=[ded("SHORT", amount="100.00", did="P1")],
-                 invoices={"INV-1": INV}, pos={"PO-1": PO}, pods={"INV-1": pod(qty=95)})
+                 invoices={"INV-1": [INV]}, pos={"PO-1": [PO]}, pods={"INV-1": [pod(qty=95)]})
     verdicts = evaluate(ds)
     s = write_outputs(verdicts, tmp_path, "Supplier")
     assert s["packets"] == 1 and (tmp_path / "packets" / "dispute_P1.pdf").exists()
