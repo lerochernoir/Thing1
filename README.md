@@ -177,6 +177,7 @@ Unmapped codes stay NEEDS_REVIEW. The original code is kept in
 | File | Contents |
 |------|----------|
 | `verdicts.csv` | One row per deduction: verdict, rule, reason, disputable amount, duplicate_of, dispute deadline and days left (negative = past), plus the recorded outcome and $ recovered |
+| `priority.csv` | Open disputes in filing order, with expected recovery and the history it is based on (see [Filing priority](#filing-priority)) |
 | `outcome_stats.csv` | Win rate and recovered $ per customer × code (see [Dispute outcomes](#dispute-outcomes)) |
 | `emails/dispute_<id>.eml` | One ready-to-send email draft per open dispute (no outcome recorded yet), with the PDF attached (see [Email drafts](#email-drafts)) |
 | `packets/dispute_<id>.pdf` | One per INVALID/PARTIAL deduction: deduction details, amount disputed, deadline, finding, evidence, supporting invoice/PO/POD lines, remittance request |
@@ -238,6 +239,33 @@ dedagent stats
   of disputes, with win chances driven by rule and retailer. These are
   illustrative numbers, not market data.
 
+## Filing priority
+
+`run` ranks every open dispute (disputable and no outcome recorded yet) and
+writes `priority.csv`, with the top 10 in the summary.
+
+- **Expected recovery** = disputable $ × expected recovery rate.
+- **Where the rate comes from:** recovered $ ÷ disputed $ on resolved
+  disputes, taken from the most specific group with at least 5 of them:
+  1. this customer and rule
+  2. the rule
+  3. the customer
+  4. everything resolved
+  5. a 50% default
+
+  `rate_basis` says which group was used and how many disputes it rests on.
+- **Order:** tiers first, then expected recovery, highest first.
+
+  | Tier | Meaning |
+  |---|---|
+  | **DUE SOON** | Deadline within 7 days |
+  | **OPEN** | Deadline further out, or unknown |
+  | **OVERDUE** | Deadline passed. Still listed, because some retailers accept late disputes |
+
+- **Accuracy:** the ranking gets better as `dedagent record` adds outcomes.
+  With an empty ledger every dispute uses the default rate, so the order is
+  simply by deadline and amount.
+
 ## Worked example
 
 Synthetic seed-7 data (80 deductions, fictional retailers, 30% multi-SKU
@@ -281,6 +309,25 @@ By customer                count       deducted     disputable
   Prairie Fresh Markets       12 $    1,772.60 $      728.36
   BlueRiver Supermarkets      13 $    2,213.46 $      683.53
   Summit Natural Co-op         8 $    1,254.49 $      573.66
+
+FILING PRIORITY
+==============================================================
+Open disputes        : 18, expected recovery $2,348.65
+  DUE SOON 0 ($0.00); OPEN 3 ($436.34); OVERDUE 15 ($1,912.31)
+
+  # tier     deduction  customer            rule                   expected  days
+--------------------------------------------------------------------------------
+  1 OPEN     DED-90054  Summit Natural Co-o PRICE_AT_OR_BELOW_PO $   347.92    22
+  2 OPEN     DED-90066  Harborview Foods    PRICE_OVERCLAIM      $    55.08    29
+  3 OPEN     DED-90034  Prairie Fresh Marke LATE_ON_TIME         $    33.34    10
+  4 OVERDUE  DED-90057  Keystone Wholesale  PRICE_AT_OR_BELOW_PO $   494.25   -82
+  5 OVERDUE  DED-90020  Harborview Foods    PRICE_OVERCLAIM      $   305.35   -58
+  6 OVERDUE  DED-90027  Prairie Fresh Marke LATE_ON_TIME         $   220.54   -44
+  7 OVERDUE  DED-90031  Harborview Foods    LATE_ON_TIME         $   148.38   -89
+  8 OVERDUE  DED-90007  BlueRiver Supermark PRICE_AT_OR_BELOW_PO $   133.92   -16
+  9 OVERDUE  DED-90061  Keystone Wholesale  PRICE_OVERCLAIM      $   116.28   -66
+ 10 OVERDUE  DED-90068  Harborview Foods    LATE_ON_TIME         $    95.58    -6
+    ... 8 more in priority.csv
 
 DISPUTE OUTCOMES
 ==============================================================
