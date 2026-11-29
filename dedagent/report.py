@@ -16,7 +16,8 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, Tabl
 
 from dedagent.rules import DISPUTABLE, INVALID, NEEDS_REVIEW, PARTIAL, VALID, ZERO, Verdict
 
-VERDICT_FIELDS = ["deduction_id", "customer", "invoice_id", "sku", "deduction_code", "amount",
+VERDICT_FIELDS = ["deduction_id", "customer", "invoice_id", "sku", "deduction_code",
+                  "retailer_code", "amount",
                   "verdict", "disputable_amount", "rule", "reason", "duplicate_of"]
 
 
@@ -28,6 +29,7 @@ def write_verdicts(verdicts: list[Verdict], path: Path) -> None:
             d = v.deduction
             w.writerow(dict(deduction_id=d.deduction_id, customer=d.customer,
                             invoice_id=d.invoice_id, sku=d.sku, deduction_code=d.code,
+                            retailer_code=d.retailer_code or d.code,
                             amount=f"{d.amount}", verdict=v.verdict,
                             disputable_amount=f"{v.disputable_amount}", rule=v.rule,
                             reason=v.reason, duplicate_of=v.duplicate_of or ""))
@@ -102,7 +104,8 @@ def write_packet(v: Verdict, path: Path, supplier: str) -> None:
         Paragraph("Deduction", ss["Heading2"]),
         _table([["Deduction ID", d.deduction_id], ["Verdict", v.verdict], ["Customer", d.customer],
                 ["Invoice", d.invoice_id + (f" (SKU {d.sku})" if d.sku else "")],
-                ["Code", d.code],
+                ["Code", d.code + (f" (retailer code {d.retailer_code})"
+                                   if d.retailer_code else "")],
                 ["Deduction date", d.deduction_date.isoformat() if d.deduction_date else "-"],
                 ["Retailer memo", d.memo or "-"], ["Amount deducted", f"${d.amount:,.2f}"]],
                [1.8 * inch, 4.9 * inch]),

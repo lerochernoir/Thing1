@@ -57,6 +57,7 @@ class Deduction:
     deduction_date: date | None
     memo: str = ""
     sku: str = ""  # optional: deduction against one line of a multi-SKU invoice
+    retailer_code: str = ""  # code as the retailer sent it, when remapped via --codes
 
 
 @dataclass(frozen=True)

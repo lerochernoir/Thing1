@@ -17,10 +17,11 @@ shortage value when PARTIAL; else 0.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 
-from dedagent.models import POD, Dataset, Deduction, Invoice, PurchaseOrder, money
+from dedagent.models import (POD, Dataset, Deduction, InputError, Invoice, PurchaseOrder,
+                             money)
 
 INVALID = "INVALID"
 VALID = "VALID"
@@ -200,10 +201,32 @@ def evaluate_one(ded: Deduction, lines: list[Line]) -> Verdict:
                    lines=lines, evidence=ev)
 
 
-def evaluate(ds: Dataset) -> list[Verdict]:
+def build_code_map(raw: dict | None) -> dict[str, str]:
+    """Validate a retailer-code map like {"S01": "SHORT", "shrt": "SHORT"}."""
+    out = {}
+    for src, dst in (raw or {}).items():
+        target = str(dst).strip().upper()
+        if target not in KNOWN_CODES:
+            raise InputError(f"code map: '{src}' maps to '{dst}'; target must be one of "
+                             f"{', '.join(sorted(KNOWN_CODES))}")
+        out[str(src).strip().upper()] = target
+    return out
+
+
+def apply_code_map(ded: Deduction, code_map: dict[str, str]) -> Deduction:
+    target = code_map.get(ded.code)
+    if target is None or target == ded.code:
+        return ded
+    return replace(ded, code=target, retailer_code=ded.code)
+
+
+def evaluate(ds: Dataset, code_map: dict | None = None) -> list[Verdict]:
+    """Judge every deduction. `code_map` remaps retailer codes; unmapped unknowns stay
+    NEEDS_REVIEW."""
+    cmap = build_code_map(code_map)
     seen: dict[tuple, str] = {}
     out: list[Verdict] = []
-    for ded in ds.deductions:
+    for ded in (apply_code_map(d, cmap) for d in ds.deductions):
         lines = resolve_lines(ded, ds)
         key = (ded.invoice_id, ded.sku, ded.code, ded.amount)
         if key in seen:

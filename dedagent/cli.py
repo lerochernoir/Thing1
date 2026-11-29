@@ -23,7 +23,8 @@ def _generate(args) -> None:
 
 
 def _run(args) -> None:
-    verdicts = evaluate(Dataset.load(Path(args.data), load_json_map(args.columns, "column map")))
+    ds = Dataset.load(Path(args.data), load_json_map(args.columns, "column map"))
+    verdicts = evaluate(ds, load_json_map(args.codes, "code map"))
     s = write_outputs(verdicts, Path(args.out), args.supplier)
     print(format_summary(s))
     print(f"Wrote {args.out}/verdicts.csv, {args.out}/summary.txt, "
@@ -48,6 +49,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="supplier name printed on dispute packets")
         sp.add_argument("--columns", metavar="JSON",
                         help='column map file: {"invoices": {"Inv #": "invoice_id"}, ...}')
+        sp.add_argument("--codes", metavar="JSON",
+                        help='retailer code map file: {"S01": "SHORT", "PRC": "PRICE", ...}')
 
     g = sub.add_parser("generate", help="write synthetic input CSVs")
     add_data(g); add_gen(g)
