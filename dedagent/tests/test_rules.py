@@ -56,7 +56,8 @@ def test_late(delivered, expected):
 
 def test_missing_docs_and_unknown_code():
     assert evaluate_one(ded("SHORT"), INV, PO, None).verdict == NEEDS_REVIEW
-    assert evaluate_one(ded("PRICE"), None, None, None).verdict == NEEDS_REVIEW
+    v = evaluate_one(ded("PRICE"), None, None, None)
+    assert v.verdict == NEEDS_REVIEW and v.missing == ["invoice INV-1"]
     assert evaluate_one(ded("LATE"), INV, None, pod()).rule == "MISSING_DOCS"
     v = evaluate_one(ded("PROMO"), INV, PO, pod())
     assert (v.verdict, v.rule) == (NEEDS_REVIEW, "UNKNOWN_CODE")

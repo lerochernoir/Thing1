@@ -99,10 +99,15 @@ def evaluate_one(ded: Deduction, lines: list[Line]) -> Verdict:
     need = []
     for ln in lines:
         for doc in REQUIRED_DOCS[ded.code]:
+            if doc == "po" and ln.invoice is None:
+                continue  # the PO is found through the invoice; report the invoice only
             if getattr(ln, doc) is None:
-                what = {"invoice": f"invoice {ded.invoice_id}",
-                        "po": f"PO {ln.invoice.po_number}" if ln.invoice else "PO",
-                        "pod": f"POD for invoice {ded.invoice_id}"}[doc]
+                if doc == "invoice":
+                    what = f"invoice {ded.invoice_id}"
+                elif doc == "po":
+                    what = f"PO {ln.invoice.po_number}"
+                else:
+                    what = f"POD for invoice {ded.invoice_id}"
                 need.append(what + (f" (SKU {ln.sku})" if ln.sku else ""))
     if ded.code == "LATE" and not need:
         for ln in lines:
