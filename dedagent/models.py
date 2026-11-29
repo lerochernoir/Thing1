@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import csv
+import json
 from dataclasses import dataclass
-from datetime import date
+import re
+from datetime import date, datetime
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 from pathlib import Path
 
@@ -14,9 +16,35 @@ def money(value) -> Decimal:
     return Decimal(str(value)).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+DATE_FORMATS = ("%Y-%m-%d", "%m/%d/%Y", "%m/%d/%y", "%Y/%m/%d", "%m-%d-%Y")
+
+
 def parse_date(value: str) -> date | None:
+    """Accepts YYYY-MM-DD, MM/DD/YYYY, M/D/YY, YYYY/MM/DD, MM-DD-YYYY."""
     value = (value or "").strip()
-    return date.fromisoformat(value) if value else None
+    if not value:
+        return None
+    for fmt in DATE_FORMATS:
+        try:
+            return datetime.strptime(value, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(f"unrecognized date '{value}'")
+
+
+def parse_amount(value: str) -> Decimal:
+    """Accepts 1234.5, $1,234.50, -$12, (12.00) accounting negatives."""
+    v = (value or "").strip().replace(",", "").replace("$", "").replace(" ", "")
+    neg = v.startswith("(") and v.endswith(")")
+    if neg:
+        v = v[1:-1]
+    d = money(v)
+    return -d if neg else d
+
+
+def norm_header(h: str) -> str:
+    """'  Invoice ID ' / 'Invoice-Id' / 'INVOICE_ID' -> 'invoice_id'."""
+    return re.sub(r"[^a-z0-9]+", "_", (h or "").strip().lower()).strip("_")
 
 
 @dataclass(frozen=True)
@@ -97,17 +125,22 @@ class _Row:
     def integer(self, col: str) -> int:
         v = self.text(col, required=True)
         try:
-            n = int(v)
-        except ValueError:
+            d = Decimal(v.replace(",", ""))
+            if d != d.to_integral_value():
+                raise ValueError
+            n = int(d)
+        except (InvalidOperation, ValueError):
             self.fail(col, f"expected a whole number, got '{v}'")
         if n < 0:
             self.fail(col, f"must not be negative, got {n}")
         return n
 
-    def amount(self, col: str, positive: bool = False) -> Decimal:
+    def amount(self, col: str, positive: bool = False, absolute: bool = False) -> Decimal:
         v = self.text(col, required=True)
         try:
-            d = money(v)
+            d = parse_amount(v)
+            if absolute:
+                d = abs(d)
         except (InvalidOperation, ValueError):
             self.fail(col, f"expected a dollar amount, got '{v}'")
         if d < 0 or (positive and d == 0):
@@ -119,25 +152,28 @@ class _Row:
         try:
             return parse_date(v)
         except ValueError:
-            self.fail(col, f"expected a date like 2026-06-30, got '{v}'")
+            self.fail(col, f"expected a date (YYYY-MM-DD or MM/DD/YYYY), got '{v}'")
 
 
-def _rows(path: Path, required: list[str]) -> list[_Row]:
+def _rows(path: Path, required: list[str], mapping: dict[str, str] | None = None) -> list[_Row]:
+    """Read a CSV; headers are normalized, then renamed via `mapping` (source -> canonical)."""
+    rename = {norm_header(k): norm_header(v) for k, v in (mapping or {}).items()}
     path = Path(path)
     if not path.is_file():
         raise InputError(f"missing input file: {path}")
     try:
         with open(path, newline="", encoding="utf-8-sig") as fh:
             reader = csv.DictReader(fh)
-            header = [h.strip() for h in (reader.fieldnames or [])]
+            canon = {h: rename.get(norm_header(h), norm_header(h))
+                     for h in (reader.fieldnames or [])}
+            header = list(canon.values())
             missing = [c for c in required if c not in header]
             if missing:
                 raise InputError(f"{path.name}: missing required column(s): {', '.join(missing)}"
                                  f" (found: {', '.join(header) or 'no header'})")
             rows = []
             for line, raw in enumerate(reader, start=2):
-                data = {(k or "").strip(): (v or "").strip() for k, v in raw.items()
-                        if k is not None}
+                data = {canon[k]: (v or "").strip() for k, v in raw.items() if k is not None}
                 if not any(data.values()):
                     continue  # skip blank lines
                 rows.append(_Row(path, line, data))
@@ -159,15 +195,15 @@ def _unique(items, key, row_of, what: str) -> dict:
     return out
 
 
-def load_deductions(path: Path) -> list[Deduction]:
-    rows = _rows(path, ["deduction_id", "invoice_id", "deduction_code", "amount"])
+def load_deductions(path: Path, mapping: dict | None = None) -> list[Deduction]:
+    rows = _rows(path, ["deduction_id", "invoice_id", "deduction_code", "amount"], mapping)
     deds = [
         Deduction(
             deduction_id=r.text("deduction_id", required=True),
             customer=r.text("customer"),
             invoice_id=r.text("invoice_id", required=True),
             code=r.text("deduction_code", required=True).upper(),
-            amount=r.amount("amount", positive=True),
+            amount=r.amount("amount", positive=True, absolute=True),
             deduction_date=r.date("deduction_date"),
             memo=r.text("memo"),
         )
@@ -177,8 +213,8 @@ def load_deductions(path: Path) -> list[Deduction]:
     return deds
 
 
-def load_invoices(path: Path) -> dict[str, Invoice]:
-    rows = _rows(path, ["invoice_id", "po_number", "qty_billed", "unit_price"])
+def load_invoices(path: Path, mapping: dict | None = None) -> dict[str, Invoice]:
+    rows = _rows(path, ["invoice_id", "po_number", "qty_billed", "unit_price"], mapping)
     invs = [
         Invoice(
             invoice_id=r.text("invoice_id", required=True),
@@ -194,8 +230,8 @@ def load_invoices(path: Path) -> dict[str, Invoice]:
     return _unique(invs, lambda i: i.invoice_id, rows, "invoice_id")
 
 
-def load_pos(path: Path) -> dict[str, PurchaseOrder]:
-    rows = _rows(path, ["po_number", "agreed_unit_cost", "must_arrive_by"])
+def load_pos(path: Path, mapping: dict | None = None) -> dict[str, PurchaseOrder]:
+    rows = _rows(path, ["po_number", "agreed_unit_cost", "must_arrive_by"], mapping)
     pos = [
         PurchaseOrder(
             po_number=r.text("po_number", required=True),
@@ -210,8 +246,8 @@ def load_pos(path: Path) -> dict[str, PurchaseOrder]:
     return _unique(pos, lambda p: p.po_number, rows, "po_number")
 
 
-def load_pods(path: Path) -> dict[str, POD]:
-    rows = _rows(path, ["invoice_id", "delivered_date", "qty_signed"])
+def load_pods(path: Path, mapping: dict | None = None) -> dict[str, POD]:
+    rows = _rows(path, ["invoice_id", "delivered_date", "qty_signed"], mapping)
     pods = [
         POD(
             pod_id=r.text("pod_id"),
@@ -234,13 +270,39 @@ class Dataset:
     pods: dict[str, POD]
 
     @classmethod
-    def load(cls, data_dir: Path) -> "Dataset":
+    def load(cls, data_dir: Path, columns: dict | None = None) -> "Dataset":
+        """`columns`: optional {"deductions": {"Source Header": "canonical"}, ...}."""
         data_dir = Path(data_dir)
         if not data_dir.is_dir():
             raise InputError(f"data directory not found: {data_dir}")
+        columns = columns or {}
+        unknown = set(columns) - set(FILES)
+        if unknown:
+            raise InputError(f"column map: unknown file key(s) {sorted(unknown)}; "
+                             f"expected some of {list(FILES)}")
         return cls(
-            deductions=load_deductions(data_dir / "deductions.csv"),
-            invoices=load_invoices(data_dir / "invoices.csv"),
-            pos=load_pos(data_dir / "purchase_orders.csv"),
-            pods=load_pods(data_dir / "pods.csv"),
+            deductions=load_deductions(data_dir / FILES["deductions"], columns.get("deductions")),
+            invoices=load_invoices(data_dir / FILES["invoices"], columns.get("invoices")),
+            pos=load_pos(data_dir / FILES["purchase_orders"], columns.get("purchase_orders")),
+            pods=load_pods(data_dir / FILES["pods"], columns.get("pods")),
         )
+
+
+FILES = {"deductions": "deductions.csv", "invoices": "invoices.csv",
+         "purchase_orders": "purchase_orders.csv", "pods": "pods.csv"}
+
+
+def load_json_map(path: str | Path | None, what: str) -> dict:
+    """Load a JSON object file (column map or code map) with friendly errors."""
+    if not path:
+        return {}
+    path = Path(path)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise InputError(f"{what} file not found: {path}") from None
+    except json.JSONDecodeError as e:
+        raise InputError(f"{what} file {path.name} is not valid JSON: {e}") from None
+    if not isinstance(data, dict):
+        raise InputError(f"{what} file {path.name} must contain a JSON object")
+    return data

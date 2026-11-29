@@ -10,7 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from dedagent.models import Dataset, InputError
+from dedagent.models import Dataset, InputError, load_json_map
 from dedagent.report import format_summary, write_outputs
 from dedagent.rules import evaluate
 from dedagent.synth import generate
@@ -23,7 +23,7 @@ def _generate(args) -> None:
 
 
 def _run(args) -> None:
-    verdicts = evaluate(Dataset.load(Path(args.data)))
+    verdicts = evaluate(Dataset.load(Path(args.data), load_json_map(args.columns, "column map")))
     s = write_outputs(verdicts, Path(args.out), args.supplier)
     print(format_summary(s))
     print(f"Wrote {args.out}/verdicts.csv, {args.out}/summary.txt, "
@@ -46,6 +46,8 @@ def main(argv: list[str] | None = None) -> int:
         sp.add_argument("--out", default="out", help="output directory (default: out)")
         sp.add_argument("--supplier", default="Your Company, Inc.",
                         help="supplier name printed on dispute packets")
+        sp.add_argument("--columns", metavar="JSON",
+                        help='column map file: {"invoices": {"Inv #": "invoice_id"}, ...}')
 
     g = sub.add_parser("generate", help="write synthetic input CSVs")
     add_data(g); add_gen(g)
