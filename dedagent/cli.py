@@ -1,7 +1,8 @@
 """dedagent command line.
 
   dedagent generate [--data DIR] [--seed 7] [-n 80]
-  dedagent run      [--data DIR] [--out DIR] [--supplier NAME]
+  dedagent run      [--data DIR] [--out DIR] [--supplier NAME] [--columns JSON]
+                    [--codes JSON] [--dispute-window DAYS] [--as-of DATE]
   dedagent demo     generate + run in one step
 """
 from __future__ import annotations
@@ -10,7 +11,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from dedagent.models import Dataset, InputError, load_json_map
+from dedagent.models import Dataset, InputError, load_json_map, parse_date
 from dedagent.report import format_summary, write_outputs
 from dedagent.rules import evaluate
 from dedagent.synth import generate
@@ -25,10 +26,27 @@ def _generate(args) -> None:
 def _run(args) -> None:
     ds = Dataset.load(Path(args.data), load_json_map(args.columns, "column map"))
     verdicts = evaluate(ds, load_json_map(args.codes, "code map"))
-    s = write_outputs(verdicts, Path(args.out), args.supplier)
+    s = write_outputs(verdicts, Path(args.out), args.supplier, args.dispute_window, args.as_of)
     print(format_summary(s))
-    print(f"Wrote {args.out}/verdicts.csv, {args.out}/summary.txt, "
+    print(f"Wrote {args.out}/verdicts.csv, summary.txt, summary.json, review_queue.csv, "
           f"{s['packets']} dispute packet(s) in {args.out}/packets/")
+
+
+def _date_arg(value: str):
+    try:
+        return parse_date(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"invalid date '{value}' (use YYYY-MM-DD)") from None
+
+
+def _window_arg(value: str) -> int:
+    try:
+        n = int(value)
+    except ValueError:
+        n = -1
+    if n < 0:
+        raise argparse.ArgumentTypeError(f"must be a whole number of days >= 0, got '{value}'")
+    return n
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -49,6 +67,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="supplier name printed on dispute packets")
         sp.add_argument("--columns", metavar="JSON",
                         help='column map file: {"invoices": {"Inv #": "invoice_id"}, ...}')
+        sp.add_argument("--dispute-window", type=_window_arg, default=30, metavar="DAYS",
+                        help="days from deduction date to dispute deadline (default: 30)")
+        sp.add_argument("--as-of", metavar="DATE", type=_date_arg,
+                        help="date to compute days-to-deadline from (default: today)")
         sp.add_argument("--codes", metavar="JSON",
                         help='retailer code map file: {"S01": "SHORT", "PRC": "PRICE", ...}')
 
