@@ -58,9 +58,16 @@ def test_invoice_level_deduction_combines_lines(data):
     # Only B is short: supported $22 -> $30 claim is PARTIAL ($8), $20 claim VALID.
     assert (v["S"].verdict, v["S"].disputable_amount) == (PARTIAL, Decimal("8.00"))
     assert v["S2"].verdict == VALID
-    assert v["P"].verdict == VALID  # any line over PO cost supports the price claim
+    assert v["P"].verdict == VALID  # $10 claim = SKU B overcharge (0.50 x 20)
     assert v["L"].verdict == VALID
     assert len(v["S"].lines) == 2
+
+
+def test_invoice_level_price_overclaim_sums_overbilled_lines(data):
+    v = run(data, ["P,R,INV-1,,PRICE,25"])["P"]
+    # Only SKU B is overbilled: (5.50 - 5.00) x 20 = $10 supported; SKU A adds nothing.
+    assert (v.verdict, v.rule, v.disputable_amount) == (PARTIAL, "PRICE_OVERCLAIM",
+                                                        Decimal("15.00"))
 
 
 def test_unknown_sku_is_missing_docs(data):

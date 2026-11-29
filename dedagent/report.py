@@ -1,4 +1,4 @@
-"""Outputs: verdicts.csv, PDF dispute packets (INVALID + PARTIAL), summary."""
+"""Outputs: verdicts.csv, PDF dispute packets + .eml drafts (INVALID + PARTIAL), summary."""
 from __future__ import annotations
 
 import csv
@@ -122,6 +122,8 @@ def format_summary(s: dict) -> str:
          f"$ disputable         : ${s['total_disputable']:>12,.2f}  ({s['recovery_rate']}%)",
          *([f"Dispute packets      : {s['packets']} ({s['past_deadline']} past the "
             f"{s['dispute_window_days']}-day deadline as of {s['as_of']})",
+            f"Email drafts         : {s['emails']} in emails/ ({s['emails_addressed']} with a "
+            f"recipient from --contacts)",
             f"Review queue         : {s['review_queue']} deduction(s) in review_queue.csv"]
            if "packets" in s else []),
          "", f"{'By verdict':<16}{'count':>6}{'deducted':>17}{'disputable':>17}", "-" * 62]
@@ -221,25 +223,31 @@ def write_packet(v: Verdict, path: Path, supplier: str, window: int = DEFAULT_WI
 
 
 def write_outputs(verdicts: list[Verdict], out_dir: Path, supplier: str,
-                  window: int = DEFAULT_WINDOW, as_of: date | None = None) -> dict:
+                  window: int = DEFAULT_WINDOW, as_of: date | None = None,
+                  sender: str = "", contacts: dict | None = None) -> dict:
+    from dedagent.emails import build_contacts, write_email
+    contacts = build_contacts(contacts)
     as_of = as_of or date.today()
     out_dir = Path(out_dir)
-    packets = out_dir / "packets"
-    packets.mkdir(parents=True, exist_ok=True)
-    for old in packets.glob("*.pdf"):
-        old.unlink()
+    packets, emails = out_dir / "packets", out_dir / "emails"
+    for folder, pattern in ((packets, "*.pdf"), (emails, "*.eml")):
+        folder.mkdir(parents=True, exist_ok=True)
+        for old in folder.glob(pattern):
+            old.unlink()
     write_verdicts(verdicts, out_dir / "verdicts.csv", window, as_of)
-    n = 0
-    overdue = 0
+    n = overdue = addressed = 0
     for v in verdicts:
         if v.verdict in DISPUTABLE:
-            write_packet(v, packets / f"dispute_{v.deduction.deduction_id}.pdf", supplier,
-                         window, as_of)
+            pdf = packets / f"dispute_{v.deduction.deduction_id}.pdf"
+            write_packet(v, pdf, supplier, window, as_of)
             n += 1
-            _, left = deadline(v, window, as_of)
+            due, left = deadline(v, window, as_of)
             overdue += left is not None and left < 0
+            addressed += write_email(v, emails / f"dispute_{v.deduction.deduction_id}.eml", pdf,
+                                     supplier, sender, contacts, due, left)
     s = summarize(verdicts)
-    s.update(packets=n, review_queue=write_review_queue(verdicts, out_dir / "review_queue.csv"),
+    s.update(packets=n, emails=n, emails_addressed=addressed,
+             review_queue=write_review_queue(verdicts, out_dir / "review_queue.csv"),
              dispute_window_days=window, as_of=as_of.isoformat(), past_deadline=overdue)
     (out_dir / "summary.txt").write_text(format_summary(s), encoding="utf-8")
     (out_dir / "summary.json").write_text(summary_json(s), encoding="utf-8")

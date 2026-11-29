@@ -40,11 +40,20 @@ def test_short(qty, exc, amount, expected, disputable):
     assert v.disputable_amount == Decimal(disputable)
 
 
-@pytest.mark.parametrize("price,expected", [("10.00", INVALID), ("9.50", INVALID),
-                                            ("10.01", VALID)])
-def test_price(price, expected):
+@pytest.mark.parametrize("price,amount,expected,disputable", [
+    ("10.00", "100.00", INVALID, "100.00"),   # at PO cost
+    ("9.50", "100.00", INVALID, "100.00"),    # below PO cost
+    ("10.50", "50.00", VALID, "0"),           # overcharge 0.50 x 100 = $50: exactly supported
+    ("10.50", "30.00", VALID, "0"),           # claim within overcharge
+    ("10.50", "80.00", PARTIAL, "30.00"),     # $50 supported, $30 excess
+    ("10.01", "100.00", PARTIAL, "99.00"),    # was VALID before PRICE_OVERCLAIM: $1 supported
+])
+def test_price(price, amount, expected, disputable):
     inv = Invoice("INV-1", "PO-1", "R", "SKU", date(2026, 6, 1), 100, Decimal(price))
-    assert evaluate_one(ded("PRICE"), inv, PO, None).verdict == expected
+    v = evaluate_one(ded("PRICE", amount=amount), inv, PO, None)
+    assert (v.verdict, v.disputable_amount) == (expected, Decimal(disputable))
+    if expected == PARTIAL:
+        assert v.rule == "PRICE_OVERCLAIM"
 
 
 @pytest.mark.parametrize("delivered,expected", [(date(2026, 6, 10), INVALID),

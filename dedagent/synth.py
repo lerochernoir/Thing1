@@ -156,7 +156,16 @@ def generate(out_dir: Path, seed: int = 7, n_deductions: int = 80) -> dict[str, 
                 memo = f"Shortage {cases} cs at receiving"
             deductions.append(ded_row(k, order, sku, "SHORT", amount, memo))
         elif code == "PRICE":
-            deductions.append(ded_row(k, order, sku, "PRICE", total * Decimal("0.06"),
+            overcharge = sum((Decimal(ln[0]["unit_price"]) - Decimal(ln[1]["agreed_unit_cost"]))
+                             * int(ln[0]["qty_billed"]) for ln in lns
+                             if Decimal(ln[0]["unit_price"]) > Decimal(ln[1]["agreed_unit_cost"]))
+            if overcharge and rng.random() < 0.4:  # over-claim: retailer cost file is stale
+                amount = overcharge * Decimal(rng.choice(["1.3", "1.5", "2.0"]))
+            elif overcharge:
+                amount = overcharge
+            else:
+                amount = total * Decimal("0.06")
+            deductions.append(ded_row(k, order, sku, "PRICE", amount,
                                       "Price variance vs. retailer cost file"))
         elif code == "LATE":
             deductions.append(ded_row(k, order, sku, "LATE", total * Decimal("0.03"),
