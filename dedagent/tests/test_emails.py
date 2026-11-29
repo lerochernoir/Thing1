@@ -75,6 +75,10 @@ def test_cli_writes_one_draft_per_packet(tmp_path):
     s = json.loads((out / "summary.json").read_text())
     addressed = [p for p in (out / "emails").glob("*.eml") if read(p)["To"]]
     assert s["emails"] == s["emails_addressed"] == len(emls) == len(addressed) > 0
+    from dedagent.synth import PROFILES
+    profile_to = {p["name"]: p["contact"] for p in PROFILES if "contact" in p}
     for p in addressed:
         m = read(p)
-        assert m["To"] == book[m.get_body(("plain",)).get_content().split(" team,")[0][6:]]
+        customer = m.get_body(("plain",)).get_content().split(" team,")[0][6:]
+        # a retailer profile's contact wins over --contacts; others fall back to it
+        assert m["To"] == profile_to.get(customer, book[customer])

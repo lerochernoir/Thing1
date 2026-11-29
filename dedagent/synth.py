@@ -5,6 +5,7 @@ Retailer and supplier names are fictional.
 from __future__ import annotations
 
 import csv
+import json
 import random
 from datetime import date, timedelta
 from decimal import Decimal
@@ -24,6 +25,36 @@ UNKNOWN_CODES = ["PROMO", "MDF", "SPOIL", "COMPLIANCE"]
 RECEIVERS = ["J. Alvarez", "T. Nguyen", "M. Okafor", "R. Patel", "S. Kim", "D. Brooks"]
 EXCEPTION_NOTES = ["2 cs crushed", "1 pallet wrapped damaged", "short 3 cs per receiver",
                    "wet cartons - 4 cs refused"]
+
+
+# Fictional retailer profiles shipped with the demo data. Two retailers use their own
+# deduction codes, which only their profile maps to SHORT/PRICE/LATE.
+PROFILES = [
+    {"name": "Keystone Wholesale Club", "aliases": ["Keystone", "KWC"],
+     "dispute_window_days": 21, "contact": "Deductions <deductions@keystone.example>",
+     "codes": {"S01": "SHORT", "P10": "PRICE", "OT1": "LATE"}},
+    {"name": "Harborview Foods", "dispute_window_days": 45,
+     "contact": "ap-disputes@harborview.example",
+     "codes": {"SHRT": "SHORT", "PRC": "PRICE", "OTIF": "LATE"}},
+    {"name": "Northgate Grocers", "dispute_window_days": 30,
+     "contact": "vendor.claims@northgate.example"},
+    {"name": "BlueRiver Supermarkets", "aliases": ["Blue River"], "dispute_window_days": 60,
+     "contact": "deductions@blueriver.example"},
+    {"name": "Prairie Fresh Markets", "dispute_window_days": 30,
+     "contact": "ap@prairiefresh.example"},
+    {"name": "Summit Natural Co-op", "aliases": ["Summit Co-op"], "dispute_window_days": 30},
+]
+RETAILER_CODES = {p["name"]: {v: k for k, v in p.get("codes", {}).items()} for p in PROFILES}
+
+
+def _write_profiles(out_dir: Path) -> None:
+    folder = Path(out_dir) / "profiles"
+    folder.mkdir(parents=True, exist_ok=True)
+    for old in folder.glob("*.json"):
+        old.unlink()
+    for p in PROFILES:
+        slug = p["name"].lower().replace(" ", "_").replace("-", "_")
+        (folder / f"{slug}.json").write_text(json.dumps(p, indent=2) + "\n", encoding="utf-8")
 
 
 def _write(path: Path, fields: list[str], rows: list[dict]) -> None:
@@ -113,6 +144,7 @@ def generate(out_dir: Path, seed: int = 7, n_deductions: int = 80) -> dict[str, 
 
     def ded_row(idx, order, sku, code, amount, memo):
         d0 = date.fromisoformat(order["invoice_date"]) + timedelta(days=rng.randint(20, 55))
+        code = RETAILER_CODES.get(order["customer"], {}).get(code, code)  # retailer's own codes
         return dict(deduction_id=f"DED-{90000 + idx}", customer=order["customer"],
                     invoice_id=order["invoice_id"], sku=sku, deduction_code=code,
                     amount=f"{money(amount)}", deduction_date=d0.isoformat(), memo=memo)
@@ -199,10 +231,11 @@ def generate(out_dir: Path, seed: int = 7, n_deductions: int = 80) -> dict[str, 
     _write(out_dir / "invoices.csv", INVOICE_FIELDS, invoices)
     _write(out_dir / "purchase_orders.csv", PO_FIELDS, pos)
     _write(out_dir / "pods.csv", POD_FIELDS, pods)
+    _write_profiles(out_dir)
     n_outcomes = _simulate_outcomes(out_dir, rng)
     return {"deductions": len(deductions), "invoices": len(orders),
             "invoice_lines": len(invoices), "purchase_order_lines": len(pos),
-            "pod_lines": len(pods), "outcomes": n_outcomes}
+            "pod_lines": len(pods), "profiles": len(PROFILES), "outcomes": n_outcomes}
 
 
 # Simulated retailer behaviour for the demo ledger. Clean-evidence disputes win more
@@ -218,12 +251,13 @@ def _simulate_outcomes(out_dir: Path, rng: random.Random) -> int:
     """Resolve about 55% of disputable deductions with a seeded, rule-driven win chance."""
     from dedagent.models import Dataset
     from dedagent.outcomes import LEDGER, Outcome, append
+    from dedagent.profiles import load_profiles
     from dedagent.rules import evaluate
     ledger = Path(out_dir) / LEDGER
     if ledger.exists():
         ledger.unlink()
     rows = []
-    for v in evaluate(Dataset.load(out_dir)):
+    for v in evaluate(Dataset.load(out_dir), profiles=load_profiles(Path(out_dir) / "profiles")):
         if v.disputable_amount <= 0 or rng.random() >= 0.55:
             continue
         p_win = WIN_PROB_BY_RULE.get(v.rule, 0.5) + RETAILER_TOUGHNESS.get(v.deduction.customer, 0)

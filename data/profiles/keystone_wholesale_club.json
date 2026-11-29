@@ -1,0 +1,14 @@
+{
+  "name": "Keystone Wholesale Club",
+  "aliases": [
+    "Keystone",
+    "KWC"
+  ],
+  "dispute_window_days": 21,
+  "contact": "Deductions <deductions@keystone.example>",
+  "codes": {
+    "S01": "SHORT",
+    "P10": "PRICE",
+    "OT1": "LATE"
+  }
+}

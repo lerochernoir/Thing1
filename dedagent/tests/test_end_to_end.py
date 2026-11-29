@@ -50,9 +50,11 @@ def test_demo_outputs_reconcile(tmp_path):
 def test_seed7_exercises_every_rule(tmp_path):
     from dedagent.models import Dataset
     from dedagent.rules import evaluate
+    from dedagent.profiles import load_profiles
     generate(tmp_path, seed=7, n_deductions=80)
     ds = Dataset.load(tmp_path)
-    vs = evaluate(ds)
+    vs = evaluate(ds, profiles=load_profiles(tmp_path / "profiles"))
+    assert any(v.deduction.retailer_code for v in vs)  # retailer codes mapped via profiles
     rules = {v.rule for v in vs}
     assert rules == {"DUPLICATE", "UNKNOWN_CODE", "MISSING_DOCS", "SHORT_POD_CLEAN",
                      "SHORT_OVERCLAIM", "SHORT_SUPPORTED", "PRICE_AT_OR_BELOW_PO",

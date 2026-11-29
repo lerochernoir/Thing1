@@ -38,7 +38,8 @@ dedagent stats                     # win rate and recovered $ from recorded outc
 | `--out DIR` | run, demo | `out` | Output directory |
 | `--supplier NAME` | run, demo | `Your Company, Inc.` | Supplier name printed on packets |
 | `--columns JSON` | run, demo | none | Column map file (see [Real-world files](#real-world-files)) |
-| `--codes JSON` | run, demo | none | Retailer code map file (see [Retailer codes](#retailer-codes)) |
+| `--codes JSON` | run, demo, record, stats | none | Global retailer code map file (see [Retailer codes](#retailer-codes)) |
+| `--profiles DIR` | run, demo, record, stats | `<data>/profiles` | Retailer profile directory (see [Retailer profiles](#retailer-profiles)) |
 | `--dispute-window DAYS` | run, demo | `30` | Days from deduction date to the dispute deadline |
 | `--sender "NAME <EMAIL>"` | run, demo | none | From address and signature on email drafts |
 | `--contacts JSON` | run, demo | none | Customer → deductions email map, used as the draft's To (see [Email drafts](#email-drafts)) |
@@ -130,6 +131,35 @@ Validation rejects these with a file/row/column error:
 }
 ```
 
+### Retailer profiles
+
+Put one JSON file per retailer in `<data>/profiles/`, or pass `--profiles DIR`.
+Only `name` is required:
+
+```json
+{
+  "name": "Keystone Wholesale Club",
+  "aliases": ["Keystone", "KWC"],
+  "dispute_window_days": 21,
+  "contact": "Deductions <deductions@keystone.example>",
+  "codes": {"S01": "SHORT", "P10": "PRICE", "OT1": "LATE"}
+}
+```
+
+- **Matching:** a deduction's `customer` matches a profile by name or alias,
+  ignoring case and extra spaces.
+- **What a profile controls for that retailer's deductions:**
+  - its `codes` are applied before the global `--codes`
+  - its `dispute_window_days` replaces `--dispute-window`
+  - its `contact` becomes the email draft's To, ahead of `--contacts`
+- **Fallback:** anything a profile leaves out uses the global flags.
+- **Validation:** unknown keys, bad windows, invalid emails, wrong code
+  targets, and aliases claimed by two profiles are all rejected with the file
+  name.
+- **Demo data:** the demo ships six fictional profiles. Keystone and Harborview
+  use their own codes (`S01`, `OTIF`, …), so without their profiles those
+  deductions would be NEEDS_REVIEW.
+
 ### Retailer codes
 
 Retailers use their own codes. Map them with `--codes` (keys and targets are
@@ -220,8 +250,9 @@ DEDUCTION SUMMARY
 Deductions evaluated : 80
 $ deducted           : $   15,862.03
 $ disputable         : $    5,853.57  (36.9%)
-Dispute packets      : 41 (15 past the 30-day deadline as of 2026-11-29)
-Email drafts         : 18 in emails/ for open disputes (0 with a recipient)
+Dispute packets      : 41 (15 open disputes past their deadline as of 2026-11-29; default window 30 days)
+Retailer profiles    : 6 loaded, 80 of 80 deductions matched
+Email drafts         : 18 in emails/ for open disputes (16 with a recipient)
 Review queue         : 15 deduction(s) in review_queue.csv
 
 By verdict       count         deducted       disputable
@@ -288,10 +319,10 @@ Sample rows:
 
 ```
 # verdicts.csv
-DED-90014,Harborview Foods,INV-020287,,SHORT,SHORT,144.38,PARTIAL,28.88,SHORT_OVERCLAIM,
-  POD confirms shortage of 5 x $23.10 = $115.50; deduction of $144.38 exceeds it by $28.88.,,2026-09-12,-78
-DED-90053,Keystone Wholesale Club,INV-020380,,PRICE,PRICE,231.40,PARTIAL,53.40,PRICE_OVERCLAIM,
-  Invoiced above PO cost: $15.64 > PO $14.75. Documented overcharge is $178.00; deduction of $231.40 exceeds it by $53.40.,,2026-08-30,-91
+DED-90053,Keystone Wholesale Club,INV-020380,,PRICE,P10,231.40,PARTIAL,53.40,PRICE_OVERCLAIM,
+  Invoiced above PO cost: $15.64 > PO $14.75. Documented overcharge is $178.00; deduction of $231.40 exceeds it by $53.40.,,2026-08-21,-100,,
+DED-90014,Harborview Foods,INV-020287,,SHORT,SHRT,144.38,PARTIAL,28.88,SHORT_OVERCLAIM,
+  POD confirms shortage of 5 x $23.10 = $115.50; deduction of $144.38 exceeds it by $28.88.,,2026-09-27,-63,lost,0.00
 # review_queue.csv
 DED-90023,Northgate Grocers,INV-020338,SNK-JRK-10,PROMO,713.34,2026-10-29,UNKNOWN_CODE,rule for code PROMO
 ```

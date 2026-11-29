@@ -17,6 +17,7 @@ from pathlib import Path
 
 from dedagent import outcomes
 from dedagent.models import Dataset, InputError, load_json_map, parse_amount, parse_date
+from dedagent.profiles import load_profiles
 from dedagent.report import format_summary, write_outputs
 from dedagent.rules import evaluate
 from dedagent.synth import generate
@@ -28,9 +29,13 @@ def _generate(args) -> None:
           + ", ".join(f"{k}={v}" for k, v in counts.items()))
 
 
+def _profiles(args):
+    return load_profiles(Path(args.profiles) if args.profiles else Path(args.data) / "profiles")
+
+
 def _verdicts(args):
     ds = Dataset.load(Path(args.data), load_json_map(args.columns, "column map"))
-    return evaluate(ds, load_json_map(args.codes, "code map"))
+    return evaluate(ds, load_json_map(args.codes, "code map"), _profiles(args))
 
 
 def _run(args) -> None:
@@ -38,7 +43,7 @@ def _run(args) -> None:
     s = write_outputs(verdicts, Path(args.out), args.supplier, args.dispute_window, args.as_of,
                       sender=args.sender or "",
                       contacts=load_json_map(args.contacts, "contacts map"),
-                      ledger=outcomes.load_ledger(Path(args.data)))
+                      ledger=outcomes.load_ledger(Path(args.data)), profiles=_profiles(args))
     print(format_summary(s))
     print(outcomes.format_stats(s["outcomes"]))
     print(f"Wrote {args.out}/verdicts.csv, summary.txt, summary.json, review_queue.csv, "
@@ -120,6 +125,8 @@ def main(argv: list[str] | None = None) -> int:
                         help='column map file: {"invoices": {"Inv #": "invoice_id"}, ...}')
         sp.add_argument("--codes", metavar="JSON",
                         help='retailer code map file: {"S01": "SHORT", "PRC": "PRICE", ...}')
+        sp.add_argument("--profiles", metavar="DIR",
+                        help="retailer profile directory (default: <data>/profiles)")
 
     g = sub.add_parser("generate", help="write synthetic input CSVs")
     add_data(g); add_gen(g)
